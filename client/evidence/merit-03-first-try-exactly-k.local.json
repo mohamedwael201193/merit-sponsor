@@ -1,0 +1,104 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 3,
+  "slug": "first-try-exactly-k",
+  "title": "First try exactly-K: a pool worth K reservations approves exactly K first tries, then declines POOL_EMPTY; a repeat is FIRST_TRY_USED",
+  "mode": "local",
+  "live": false,
+  "status": "PASS",
+  "note": "LOCAL ANVIL. Real MeritSponsor/MeritPass bytecode on a local chain (id 688689) with a mock registry. Sponsor decisions are exercised by calling willPay directly from the sender as an ordinary transaction; type 0x53 is not available on anvil. This is not chain evidence. NOT RUN LIVE: the live run is pending sponsor funding.",
+  "chainId": 688689,
+  "sponsor": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+  "app": "0x8464135c8F25Da09e49BC8782676a84730C318bC",
+  "rpc": "local anvil (ephemeral)",
+  "createdAt": "2026-12-16T06:55:21.055Z",
+  "checks": [
+    {
+      "id": "3.pool.start",
+      "desc": "pool is exactly K x reserve",
+      "expected": "360000000000000",
+      "actual": "360000000000000",
+      "pass": true
+    },
+    {
+      "id": "3.count",
+      "desc": "exactly K first tries approved",
+      "expected": "3",
+      "actual": "3",
+      "pass": true
+    },
+    {
+      "id": "3.order",
+      "desc": "first K approved, the rest POOL_EMPTY",
+      "expected": [
+        "A",
+        "A",
+        "A",
+        "POOL_EMPTY",
+        "POOL_EMPTY",
+        "POOL_EMPTY"
+      ],
+      "actual": [
+        "A",
+        "A",
+        "A",
+        "POOL_EMPTY",
+        "POOL_EMPTY",
+        "POOL_EMPTY"
+      ],
+      "pass": true
+    },
+    {
+      "id": "3.pool.end",
+      "desc": "pool drained to exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "3.s1.owed",
+      "desc": "S1 owes exactly the reserve",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "3.s1.used",
+      "desc": "S1 first try marked used",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "3.retry",
+      "desc": "a second first try is FIRST_TRY_USED",
+      "expected": "FIRST_TRY_USED",
+      "actual": "FIRST_TRY_USED",
+      "pass": true
+    },
+    {
+      "id": "3.repay.owed",
+      "desc": "S1 purchase repaid the first try (owed 0)",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "3.repay.pool",
+      "desc": "repayment refilled the pool by the reserve",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "3.repay.credit",
+      "desc": "credit = cashback - repaid first try",
+      "expected": "380000000000000",
+      "actual": "380000000000000",
+      "pass": true
+    }
+  ],
+  "txs": [],
+  "notRunLive": [],
+  "observed": {}
+}

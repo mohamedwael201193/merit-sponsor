@@ -1,0 +1,19 @@
+{
+  "name": "merit-client",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Merit client and evidence harness: preview, size, guarded send, inspect, keyless verify, boundary katas",
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": { "node": ">=18.18.0" },
+  "bin": { "merit": "./bin/merit.mjs" },
+  "scripts": {
+    "test": "node --test",
+    "merit": "node bin/merit.mjs",
+    "verify": "node bin/merit.mjs verify",
+    "katas:local": "node bin/merit.mjs katas --local"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0"
+  }
+}

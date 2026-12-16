@@ -1,0 +1,48 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 5,
+  "slug": "cashback-unregistered-reverts",
+  "title": "cashback() called from an unregistered contract (or an EOA) reverts and mints no credit",
+  "mode": "local",
+  "live": false,
+  "status": "PASS",
+  "note": "LOCAL ANVIL. Real MeritSponsor/MeritPass bytecode on a local chain (id 688689) with a mock registry. Sponsor decisions are exercised by calling willPay directly from the sender as an ordinary transaction; type 0x53 is not available on anvil. This is not chain evidence. NOT RUN LIVE: the live run is pending sponsor funding.",
+  "chainId": 688689,
+  "sponsor": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+  "app": "0x8464135c8F25Da09e49BC8782676a84730C318bC",
+  "rpc": "local anvil (ephemeral)",
+  "createdAt": "2026-12-16T06:55:21.539Z",
+  "checks": [
+    {
+      "id": "5.eoa.revert",
+      "desc": "cashback via eoa reverts with NotRegisteredApp",
+      "expected": "0x15750824",
+      "actual": "0x15750824",
+      "pass": true
+    },
+    {
+      "id": "5.contract.revert",
+      "desc": "cashback via contract reverts with NotRegisteredApp",
+      "expected": "0x15750824",
+      "actual": "0x15750824",
+      "pass": true
+    },
+    {
+      "id": "5.local.status",
+      "desc": "the rogue cashback tx reverts when sent",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "5.credit",
+      "desc": "no credit was minted",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    }
+  ],
+  "txs": [],
+  "notRunLive": [],
+  "observed": {}
+}

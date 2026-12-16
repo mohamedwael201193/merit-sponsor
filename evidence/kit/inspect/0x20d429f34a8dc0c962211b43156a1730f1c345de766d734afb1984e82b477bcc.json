@@ -1,0 +1,40 @@
+{
+  "found": true,
+  "txHash": "0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc",
+  "explorerUrl": "https://atlantic.pharosscan.xyz/tx/0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc",
+  "blockNumber": "34763213",
+  "transactionIndex": 0,
+  "type": "0x53",
+  "status": "REVERTED (0x0)",
+  "statusRaw": 0,
+  "sender": "0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9",
+  "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+  "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+  "gasLimit": "150000",
+  "gasUsed": "34233",
+  "effectiveGasPriceGwei": "1.0",
+  "upfrontBudgetWei": "1500000000000000",
+  "upfrontBudgetPros": "0.0015",
+  "actualGasFeeWei": "34233000000000",
+  "actualGasFeePros": "0.000034233",
+  "senderDeltaWei": "0",
+  "senderDeltaPros": "0.0",
+  "senderDeltaSource": "adjacent_block_state",
+  "feeBearer": "Payer (0xfa219F1493D5ee63cEbC266327E40F0A299D431B) via SponsorRegistry",
+  "classification": "SPONSORED_EXECUTION_REVERTED",
+  "sponsorApproved": true,
+  "sponsorDecisionSource": "payer_approval_log",
+  "sponsorLogs": [
+    {
+      "kind": "CHALLENGE_QUOTA_RESERVED",
+      "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+      "sender": "0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9",
+      "nonce": "6",
+      "reservedWei": "1500000000000000",
+      "reservedPros": "0.0015",
+      "remainingWei": "18500000000000000",
+      "remainingPros": "0.0185"
+    }
+  ],
+  "attributionRuleNote": "Attributed via tx type (0x53), receipt gasUsed * effectiveGasPrice, sender balance delta, and per-tx Payer logs (independent of shared Vault noise)."
+}

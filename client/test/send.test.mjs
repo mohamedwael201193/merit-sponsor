@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { guardedSend, MeritSendError } from '../src/send.mjs';
+import { decodeSponsoredTransaction } from '../src/encoder.mjs';
+import { fakeRpc, SPONSOR, APP, GWEI, testWallet } from './helpers/fake-rpc.mjs';
+
+const call = { to: APP, data: '0xaabbccdd' };
+const decline = () => [false, 11, 100_000n * 2n * GWEI, 0];
+
+test('guardedSend: preview decline refuses to broadcast without force', async () => {
+  const rpc = fakeRpc({ check: decline });
+  const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, broadcast: true });
+  assert.equal(r.sent, false); assert.equal(r.decision, 'REFUSED_PREVIEW_DECLINE');
+  assert.equal(r.preview.reasonName, 'NO_CREDIT');
+  assert.equal(rpc.sent.length, 0);
+});
+
+test('guardedSend: default is a dry run: signs, does not broadcast', async () => {
+  const rpc = fakeRpc();
+  const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR });
+  assert.equal(r.decision, 'DRY_RUN'); assert.equal(r.sent, false); assert.match(r.predictedHash, /^0x[0-9a-f]{64}$/);
+  assert.equal(rpc.sent.length, 0);
+});
+
+test('guardedSend: only strict broadcast === true sends (truthy strings do not)', async () => {
+  for (const b of ['false', 'true', 1, 'yes']) {
+    const rpc = fakeRpc();
+    const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, broadcast: b });
+    assert.equal(r.sent, false, `broadcast=${JSON.stringify(b)} must not send`); assert.equal(rpc.sent.length, 0);
+  }
+});
+
+test('guardedSend: broadcasts a type 0x53 tx, payer = sponsor, maxFee <= 2 gwei even if 10 gwei requested', async () => {
+  const rpc = fakeRpc();
+  const w = testWallet(4);
+  const r = await guardedSend(w, call, { rpc, sponsor: SPONSOR, broadcast: true, maxFee: 10n * GWEI });
+  assert.equal(r.sent, true); assert.equal(rpc.sent.length, 1); assert.equal(r.hash, r.predictedHash);
+  const d = decodeSponsoredTransaction(rpc.sent[0]);
+  assert.equal(rpc.sent[0].slice(0, 4), '0x53');
+  assert.equal(d.payer, SPONSOR); assert.equal(d.sender, w.address); assert.equal(d.to, APP);
+  assert.ok(d.maxFeePerGas <= 2n * GWEI);
+  assert.equal(d.gasLimit, r.size.gasLimit);
+});
+
+test('guardedSend: force broadcasts a predicted decline (kata mode), flagged forcedDecline', async () => {
+  const rpc = fakeRpc({ check: decline });
+  const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, broadcast: true, force: true });
+  assert.equal(r.sent, true); assert.equal(r.forcedDecline, true); assert.equal(r.decision, 'BROADCAST_FORCED_DECLINE');
+});
+
+test('guardedSend: force without broadcast is still a dry run', async () => {
+  const rpc = fakeRpc({ check: decline });
+  const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, force: true });
+  assert.equal(r.decision, 'DRY_RUN'); assert.equal(rpc.sent.length, 0);
+});
+
+test('guardedSend: node rejection before inclusion is REJECTED_BEFORE_INCLUSION, with the node text', async () => {
+  const rpc = fakeRpc({ sendError: 'TX_SPONSOR_BELOW_WATER_LEVEL (159)' });
+  await assert.rejects(guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, broadcast: true }), (e) => {
+    assert.ok(e instanceof MeritSendError); assert.equal(e.class, 'REJECTED_BEFORE_INCLUSION'); assert.match(e.message, /159/); return true;
+  });
+});
+
+test('guardedSend: wrong chain and too many pending txs are refused before anything is signed', async () => {
+  await assert.rejects(guardedSend(testWallet(4), call, { rpc: fakeRpc({ chainId: 1n }), sponsor: SPONSOR, broadcast: true }), /chainId/);
+  await assert.rejects(guardedSend(testWallet(4), call, { rpc: fakeRpc({ pending: 61n }), sponsor: SPONSOR, broadcast: true }), (e) => e.class === 'TOO_MANY_PENDING');
+});
+
+test('guardedSend: no safe fee (base fee above the cap) is SIZE_REFUSED, nothing sent', async () => {
+  const rpc = fakeRpc({ baseFee: 3n * GWEI });
+  const r = await guardedSend(testWallet(4), call, { rpc, sponsor: SPONSOR, broadcast: true, force: true });
+  assert.equal(r.decision, 'SIZE_REFUSED'); assert.equal(rpc.sent.length, 0);
+});

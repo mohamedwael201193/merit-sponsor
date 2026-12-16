@@ -1,0 +1,90 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 2,
+  "slug": "earn-then-spend",
+  "title": "Earn then spend: C does a self-paid buy(); the sponsored use(1) is approved; credit drops by exactly the reserve; sender delta 0",
+  "mode": "local",
+  "live": false,
+  "status": "PASS",
+  "note": "LOCAL ANVIL. Real MeritSponsor/MeritPass bytecode on a local chain (id 688689) with a mock registry. Sponsor decisions are exercised by calling willPay directly from the sender as an ordinary transaction; type 0x53 is not available on anvil. This is not chain evidence. NOT RUN LIVE: the live run is pending sponsor funding.",
+  "chainId": 688689,
+  "sponsor": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+  "app": "0x8464135c8F25Da09e49BC8782676a84730C318bC",
+  "rpc": "local anvil (ephemeral)",
+  "createdAt": "2026-12-16T06:55:20.392Z",
+  "checks": [
+    {
+      "id": "2.pre.beforeBuy",
+      "desc": "before buying, use(1) is declined NO_CREDIT",
+      "expected": "NO_CREDIT",
+      "actual": "NO_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "2.buy.status",
+      "desc": "buy() succeeded",
+      "expected": 1,
+      "actual": 1,
+      "pass": true
+    },
+    {
+      "id": "2.buy.credit",
+      "desc": "credit after buy = fee/2 (capped by perUserCap)",
+      "expected": "500000000000000",
+      "actual": "500000000000000",
+      "pass": true
+    },
+    {
+      "id": "2.preview.ok",
+      "desc": "preview approves use(1) after earning",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "2.preview.source",
+      "desc": "source is credit",
+      "expected": "credit",
+      "actual": "credit",
+      "pass": true
+    },
+    {
+      "id": "2.preview.reserve",
+      "desc": "reserve = gasLimit x maxFeePerGas",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "2.spend.creditDrop",
+      "desc": "credit dropped by exactly the reserve",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "2.local.willPay",
+      "desc": "willPay returns true",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "2.local.event",
+      "desc": "Sponsored event reserve equals the reserve",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "2.local.target",
+      "desc": "the target call then ran (uses[C] == 1)",
+      "expected": "1",
+      "actual": "1",
+      "pass": true
+    }
+  ],
+  "txs": [],
+  "notRunLive": [],
+  "observed": {}
+}

@@ -1,0 +1,69 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 1,
+  "slug": "never-paid-declined",
+  "title": "C never paid: preview says decline, the live send is declined and the sender pays its own gas",
+  "mode": "local",
+  "live": false,
+  "status": "PASS",
+  "note": "LOCAL ANVIL. Real MeritSponsor/MeritPass bytecode on a local chain (id 688689) with a mock registry. Sponsor decisions are exercised by calling willPay directly from the sender as an ordinary transaction; type 0x53 is not available on anvil. This is not chain evidence. NOT RUN LIVE: the live run is pending sponsor funding.",
+  "chainId": 688689,
+  "sponsor": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+  "app": "0x8464135c8F25Da09e49BC8782676a84730C318bC",
+  "rpc": "local anvil (ephemeral)",
+  "createdAt": "2026-12-16T06:55:20.153Z",
+  "checks": [
+    {
+      "id": "1.preview.ok",
+      "desc": "preview declines a payer that never paid",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "1.preview.reason",
+      "desc": "decline reason is NO_CREDIT",
+      "expected": "NO_CREDIT",
+      "actual": "NO_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "1.preview.reserve",
+      "desc": "reserve = gasLimit x maxFeePerGas",
+      "expected": "120000000000000",
+      "actual": "120000000000000",
+      "pass": true
+    },
+    {
+      "id": "1.state.credit",
+      "desc": "C credit unchanged",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "1.state.pool",
+      "desc": "first-try pool unchanged",
+      "expected": "5000000000000000",
+      "actual": "5000000000000000",
+      "pass": true
+    },
+    {
+      "id": "1.local.willPay",
+      "desc": "willPay returns false",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "1.local.events",
+      "desc": "no Sponsored event written",
+      "expected": 0,
+      "actual": 0,
+      "pass": true
+    }
+  ],
+  "txs": [],
+  "notRunLive": [],
+  "observed": {}
+}

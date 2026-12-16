@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+import { ethers } from 'ethers';
+import { parseArgs, UsageError } from '../src/args.mjs';
+import { loadConfig, loadWallet } from '../src/config.mjs';
+import { makeProvider } from '../src/rpc.mjs';
+import { buildContext, preview } from '../src/preview.mjs';
+import { size, fmtWei } from '../src/size.mjs';
+import { guardedSend, waitForReceipt, MeritSendError } from '../src/send.mjs';
+import { inspect } from '../src/inspect.mjs';
+import { verifyEvidence, formatTable } from '../src/evidence.mjs';
+import { passIface, sponsorIface } from '../src/abi.mjs';
+import { calls } from '../katas/lib.mjs';
+import { fundingStatus } from '../katas/funding.mjs';
+import { CHAIN_ID } from '../src/constants.mjs';
+
+const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlantic, type 0x53)
+
+  merit preview  --from <0xaddr|A|B|C> --call use[:N]|buy|withdraw:<to> | --to <0x> [--data 0x] [--value wei] [--max-fee-gwei G] [--json]
+  merit send     --as <A|B|C> --call ... | --to <0x> [--data 0x] [--value wei] [--force] [--broadcast]
+                 Dry run unless --broadcast. --broadcast takes NO value ("--broadcast false" is a usage error).
+                 A preview decline refuses to broadcast unless --force.
+  merit inspect  <txHash> [--json]
+  merit verify   [evidenceDir] [--strict]     KEYLESS. Re-fetches every hash and re-checks every claimed number.
+  merit balances [--user <0xaddr|A|B|C>]...   credit, first-try pool, vault status
+  merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]
+Env: MERIT_SPONSOR, MERIT_APP, MERIT_APP2, MERIT_RPC_URL, MERIT_ENV_FILE (wallet keys, never printed)`;
+
+const toJson = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
+const slots = new Set(['A', 'B', 'C']);
+
+function buildCall(flags, cfg) {
+  if (flags.call) {
+    const [name, arg] = String(flags.call).split(':');
+    if (!cfg.app) throw new UsageError('--call needs MERIT_APP (or merit/deployments/atlantic-688689.json)');
+    if (name === 'use') return calls.use(cfg.app, BigInt(arg ?? 1));
+    if (name === 'buy') return { to: cfg.app, data: passIface.encodeFunctionData('buy'), value: BigInt(flags.value ?? 0) };
+    if (name === 'withdraw') return calls.withdraw(cfg.app, arg);
+    throw new UsageError(`unknown --call ${name}`);
+  }
+  if (!flags.to) throw new UsageError('give --call or --to');
+  return { to: ethers.getAddress(flags.to), data: flags.data ?? '0x', value: BigInt(flags.value ?? 0) };
+}
+
+const addrOf = (who, provider) => (slots.has(String(who).toUpperCase()) ? loadWallet(who, provider).address : ethers.getAddress(who));
+
+async function main() {
+  const { positional, flags } = parseArgs(process.argv.slice(2));
+  const cmd = positional[0];
+  if (!cmd || flags.help) { console.log(USAGE); return 0; }
+  const cfg = loadConfig();
+  const provider = makeProvider(cfg.rpcUrl);
+  const needSponsor = () => { if (!cfg.sponsor) throw new UsageError('no sponsor configured: set MERIT_SPONSOR or write merit/deployments/atlantic-688689.json'); return cfg.sponsor; };
+
+  switch (cmd) {
+    case 'preview': {
+      const sponsor = needSponsor();
+      if (!flags.from) throw new UsageError('--from is required');
+      const from = addrOf(flags.from, provider);
+      const call = buildCall(flags, cfg);
+      const sz = await size({ from, ...call }, { rpc: provider, sponsor, maxFee: flags['max-fee-gwei'] ? ethers.parseUnits(flags['max-fee-gwei'], 'gwei') : undefined });
+      if (!sz.ok) { console.log(toJson({ outcomeClass: 'PREVIEW_ONLY', size: sz })); return 1; }
+      const nonce = BigInt(await provider.send('eth_getTransactionCount', [from, 'pending']));
+      const pv = await preview(buildContext({ chainId: CHAIN_ID, sender: from, nonce, gasLimit: flags['gas-limit'] ?? sz.gasLimit, maxFeePerGas: sz.maxFeePerGas, call }), { rpc: provider, sponsor });
+      if (flags.json) console.log(toJson({ preview: pv, size: sz }));
+      else {
+        console.log(`preview (PREVIEW_ONLY, not evidence): ${pv.ok ? 'APPROVE' : 'DECLINE'}  reason=${pv.reasonName}  source=${pv.source}  reserve=${fmtWei(pv.reserve)}`);
+        console.log(`sized: gasLimit ${sz.gasLimit} (estimate ${sz.estimate} ${sz.estimateSource}), maxFee ${ethers.formatUnits(sz.maxFeePerGas, 'gwei')} gwei`);
+        console.log(`reservation ${fmtWei(sz.reserveWei)} vs kit default ${fmtWei(sz.kit.reserveWei)} (saved ${sz.savedPct}%)${sz.kit.declinedBySponsorCap ? '; the kit default fee is above the sponsor cap and would be declined' : ''}`);
+        for (const n of sz.notes) console.log(`note: ${n}`);
+      }
+      return pv.ok ? 0 : 1;
+    }
+    case 'send': {
+      const sponsor = needSponsor();
+      if (!flags.as || !slots.has(String(flags.as).toUpperCase())) throw new UsageError('--as A|B|C is required');
+      const wallet = loadWallet(flags.as, provider);
+      const call = buildCall(flags, cfg);
+      const r = await guardedSend(wallet, call, { rpc: provider, sponsor, force: flags.force === true, broadcast: flags.broadcast === true });
+      console.log(toJson({ ...r, size: undefined, sizeSummary: r.size && { ok: r.size.ok, gasLimit: r.size.gasLimit, maxFeePerGas: r.size.maxFeePerGas, reserveWei: r.size.reserveWei, savedPct: r.size.savedPct, reason: r.size.reason } }));
+      if (r.sent) {
+        const rc = await waitForReceipt(r.hash, { rpc: provider });
+        if (!rc) { console.log('INCONCLUSIVE_TIMEOUT: no receipt yet; not evidence'); return 3; }
+        const i = await inspect(r.hash, { rpc: provider, sponsor });
+        console.log(`class ${i.classification}  sender delta ${i.senderDeltaWei}  fee ${i.feeWei}`);
+        return i.evidence ? 0 : 2;
+      }
+      if (r.decision === 'DRY_RUN') console.log('dry run: signed but not broadcast. Add --broadcast to send.');
+      return r.decision === 'DRY_RUN' ? 0 : 1;
+    }
+    case 'inspect': {
+      const hash = positional[1]; if (!hash) throw new UsageError('inspect <txHash>');
+      const i = await inspect(hash, { rpc: provider, sponsor: cfg.sponsor });
+      console.log(flags.json ? toJson(i) : [
+        `hash ${hash}`, `class ${i.classification}${i.evidence ? ' (evidence)' : ' (NOT evidence)'}`,
+        ...(i.found ? [`type ${i.type}  status ${i.status}  block ${i.blockNumber}`, `sender ${i.sender}  payer ${i.payer}`,
+          `fee ${i.feeWei} wei = gasUsed ${i.gasUsed} x ${i.effectiveGasPrice}`,
+          `sender balance ${i.senderBalanceBefore} -> ${i.senderBalanceAfter} (delta ${i.senderDeltaWei})`,
+          `credit delta ${i.creditDeltaWei}  pool ${i.poolBefore} -> ${i.poolAfter}`,
+          ...i.events.map((e) => `event ${e.name} ${JSON.stringify(e.args)}`)] : []),
+        ...i.reasons.map((x) => `note: ${x}`)].join('\n'));
+      return i.evidence ? 0 : 2;
+    }
+    case 'verify': {
+      // Keyless: no wallet is loaded on this path.
+      const dir = positional[1] ?? cfg.evidenceDir;
+      const v = await verifyEvidence(dir, { rpc: provider });
+      console.log(formatTable(v.rows));
+      console.log(`\n${v.pass} PASS, ${v.fail} FAIL, ${v.skip} SKIP (not live) on chain ${v.chainId}`);
+      if (v.pass === 0) console.log('no live evidence has been verified');
+      return v.ok && !(flags.strict && v.pass === 0) ? 0 : 1;
+    }
+    case 'balances': {
+      const sponsor = needSponsor();
+      const f = await fundingStatus(provider, sponsor);
+      const out = { sponsor, funding: f, pool: null, users: {} };
+      if (cfg.app) out.pool = BigInt(sponsorIface.decodeFunctionResult('firstTryPool', await provider.send('eth_call', [{ to: sponsor, data: sponsorIface.encodeFunctionData('firstTryPool', [cfg.app]) }, 'latest']))[0]);
+      const who = [flags.user, ...(flags.user ? [] : ['A', 'B', 'C'])].filter(Boolean);
+      for (const u of who) {
+        let a; try { a = addrOf(u, provider); } catch { continue; }
+        if (!cfg.app) continue;
+        const [credit, owed, used] = sponsorIface.decodeFunctionResult('userInfo', await provider.send('eth_call', [{ to: sponsor, data: sponsorIface.encodeFunctionData('userInfo', [cfg.app, a]) }, 'latest']));
+        out.users[a] = { slot: slots.has(String(u).toUpperCase()) ? String(u).toUpperCase() : undefined, creditWei: credit, owedWei: owed, usedFirstTry: used, nativeWei: BigInt(await provider.send('eth_getBalance', [a, 'latest'])) };
+      }
+      console.log(toJson(out));
+      return f.sponsoring ? 0 : 2;
+    }
+    case 'katas': {
+      const { runKatas } = await import('../katas/run.mjs');
+      const mode = flags.live ? 'live' : flags['dry-run'] ? 'dry-run' : 'local';
+      if (mode === 'live' && flags.broadcast !== true) throw new UsageError('--live also needs --broadcast (the flag authorises sending)');
+      if (mode !== 'live' && flags.broadcast) throw new UsageError('--broadcast only applies to --live');
+      const only = flags.only ? String(flags.only).split(',').map(Number) : null;
+      const { results } = await runKatas({ mode, only });
+      console.log(`\n${results.map((r) => `kata ${r.id}: ${r.status} (${r.checks - r.failed}/${r.checks})`).join('\n')}`);
+      return results.every((r) => r.status === 'PASS' || r.status === 'BLOCKED') ? 0 : 1;
+    }
+    default: throw new UsageError(`unknown command ${cmd}`);
+  }
+}
+
+main().then((code) => { process.exitCode = code; }, (e) => {
+  if (e instanceof UsageError) { console.error(`usage error: ${e.message}\n\n${USAGE}`); process.exitCode = 2; return; }
+  if (e instanceof MeritSendError) { console.error(`${e.class}: ${e.message}`); process.exitCode = 4; return; }
+  console.error(`error: ${String(e?.message ?? e).slice(0, 500)}`); process.exitCode = e?.code === 'UNFUNDED' ? 5 : 1;
+});
