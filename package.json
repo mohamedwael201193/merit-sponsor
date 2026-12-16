@@ -1,0 +1,15 @@
+{
+  "name": "merit-sponsor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MeritSponsor: Pharos Atlantic sponsor policy funded by customers' own fees",
+  "type": "module",
+  "scripts": {
+    "build": "forge build",
+    "test": "forge test",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "ethers": "^6.13.0"
+  }
+}

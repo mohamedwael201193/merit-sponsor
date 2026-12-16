@@ -1,0 +1,17 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+cache_path = "cache"
+libs = []
+solc_version = "0.8.24"
+# paris matches the starter kit and the deployed reference sponsor. No PUSH0, TLOAD or MCOPY needed.
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+
+[invariant]
+runs = 64
+depth = 64
+fail_on_revert = false
