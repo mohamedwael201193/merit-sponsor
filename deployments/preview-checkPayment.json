@@ -1,0 +1,15 @@
+{
+  "class": "PREVIEW_ONLY",
+  "note": "read-only eth_call; not policy evidence",
+  "block": 34763667,
+  "walletC": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+  "ok": false,
+  "reason": "PAUSED",
+  "reserveWei": "0",
+  "paused": true,
+  "vault": {
+    "lockedWei": "0",
+    "maxGasPriceWei": "2000000000"
+  },
+  "firstTryPool": "1000000000000000"
+}
