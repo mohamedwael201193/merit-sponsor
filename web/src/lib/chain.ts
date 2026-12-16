@@ -86,22 +86,25 @@ export interface Tenant {
   poolWei: bigint;
 }
 
-export async function readTenants(sponsor: string, fromBlock: bigint | null): Promise<{ tenants: Tenant[]; note: string | null }> {
+// The public Atlantic RPC rejects eth_getLogs ranges of 1,000 blocks or more
+// (about 16 minutes at ~1 s blocks), so a full history scan from the browser is
+// not practical. Known tenants come from deployments/atlantic.json and are each
+// confirmed live through appInfo; the log scan only looks for newcomers in the
+// most recent window.
+const LOG_WINDOW = 999n;
+
+export async function readTenants(sponsor: string, knownApps: string[]): Promise<{ tenants: Tenant[]; note: string | null }> {
   const topic0 = encodeTopic();
   const head = BigInt(await rpc<string>('eth_blockNumber', []));
-  const start = fromBlock ?? (head > 200_000n ? head - 200_000n : 0n);
-  const apps = new Set<string>();
-  // Chunked scan: public RPCs commonly cap the block range per eth_getLogs.
-  const CHUNK = 50_000n;
-  let note: string | null = fromBlock == null ? 'Deployment block unknown: scanned the last 200,000 blocks only.' : null;
+  const apps = new Set<string>(knownApps.map((a) => a.toLowerCase()));
+  let note: string | null =
+    'Tenants listed: those in deployments/atlantic.json plus any registered in the last 999 blocks (the public RPC caps log ranges). Each one is confirmed live with appInfo.';
   try {
-    for (let from = start; from <= head; from += CHUNK) {
-      const to = from + CHUNK - 1n > head ? head : from + CHUNK - 1n;
-      const logs = await rpc<Array<{ topics: string[] }>>('eth_getLogs', [{ address: sponsor, topics: [topic0], fromBlock: toHex(from), toBlock: toHex(to) }]);
-      for (const l of logs) apps.add('0x' + l.topics[1].slice(-40));
-    }
+    const from = head > LOG_WINDOW ? head - LOG_WINDOW : 0n;
+    const logs = await rpc<Array<{ topics: string[] }>>('eth_getLogs', [{ address: sponsor, topics: [topic0], fromBlock: toHex(from), toBlock: toHex(head) }]);
+    for (const l of logs) apps.add(('0x' + l.topics[1].slice(-40)).toLowerCase());
   } catch (e) {
-    note = `Tenant log scan failed: ${(e as Error).message}`;
+    note = `Recent-registration scan failed (${(e as Error).message}); showing known tenants only.`;
   }
   const tenants: Tenant[] = [];
   for (const app of apps) {
@@ -109,6 +112,7 @@ export async function readTenants(sponsor: string, fromBlock: bigint | null): Pr
       { admin: string; perTxGasCap: bigint; registered: boolean; active: boolean; perUserCap: bigint; paidSelector: string },
       bigint,
     ];
+    if (!r[0].registered) continue;
     tenants.push({ app, admin: r[0].admin, active: r[0].active, perTxGasCap: r[0].perTxGasCap, perUserCap: r[0].perUserCap, paidSelector: r[0].paidSelector, poolWei: r[1] });
   }
   return { tenants, note };

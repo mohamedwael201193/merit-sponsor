@@ -12,7 +12,7 @@ const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour12: false 
 
 export function LiveState({ d }: { d: Deployment }) {
   const st = useQuery({ queryKey: ['sponsor', d.sponsor], queryFn: () => readSponsorState(d.sponsor), refetchInterval: 30_000 });
-  const tn = useQuery({ queryKey: ['tenants', d.sponsor], queryFn: () => readTenants(d.sponsor, d.fromBlock), refetchInterval: 60_000 });
+  const tn = useQuery({ queryKey: ['tenants', d.sponsor], queryFn: () => readTenants(d.sponsor, d.pass ? [d.pass] : []), refetchInterval: 60_000 });
   return (
     <div>
       <div className="mr-summary">
@@ -47,7 +47,7 @@ export function LiveState({ d }: { d: Deployment }) {
 }
 
 export function AddressCheck({ d }: { d: Deployment }) {
-  const tn = useQuery({ queryKey: ['tenants', d.sponsor], queryFn: () => readTenants(d.sponsor, d.fromBlock), refetchInterval: 60_000 });
+  const tn = useQuery({ queryKey: ['tenants', d.sponsor], queryFn: () => readTenants(d.sponsor, d.pass ? [d.pass] : []), refetchInterval: 60_000 });
   const st = useQuery({ queryKey: ['sponsor', d.sponsor], queryFn: () => readSponsorState(d.sponsor), refetchInterval: 30_000 });
   const [input, setInput] = useState('');
   const [target, setTarget] = useState<string | null>(null);
