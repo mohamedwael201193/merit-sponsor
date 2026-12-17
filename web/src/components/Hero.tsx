@@ -2,17 +2,20 @@ import { Printer } from './Receipt';
 import { useVerified } from './Evidence';
 import type { EvidenceRef } from '../lib/evidence';
 import { Notice } from './ui';
+import { txUrl } from '../lib/verify';
 
-const H1 = ['Approved, reverted,', 'and the sponsor paid.'];
+const DECLINED_TX = '0x4379f6708f4deb13601855dd6b0a97d46d6c91ea55447526923c9ae66f48422e';
 
-function ColdReceipt({ r }: { r: EvidenceRef }) {
+const H1 = ['Pay the app once.', 'Next calls: no gas.'];
+
+function HeroReceipt({ r }: { r: EvidenceRef }) {
   const q = useVerified(r);
   return (
     <div>
       <Printer
-        tag="Paid by the challenge sponsor"
-        title="wallet A: approved, then reverted"
-        caption="The call reverted. The sponsor paid the gas."
+        tag="Paid by the Merit sponsor"
+        title="wallet C: sponsored call"
+        caption="The call ran. C paid nothing."
         hash={r.hash}
         data={q.data ?? null}
         loading={q.isLoading}
@@ -22,12 +25,12 @@ function ColdReceipt({ r }: { r: EvidenceRef }) {
         onRetry={() => q.refetch()}
       />
       <p style={{ marginTop: 28, maxWidth: '40ch', fontSize: 16, color: 'var(--mr-muted)' }}>
-        A real transaction, read from the public RPC just now. Wallet A had a budget on the challenge’s own sponsor. It made a call that reverted, and that sponsor paid the gas. This is not a Merit transaction.</p>
+        A real testnet transaction, read from the public RPC just now. C made the <a href={txUrl(DECLINED_TX)} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>same call earlier</a>, before anyone had paid for it, and was declined.</p>
     </div>
   );
 }
 
-export function Hero({ cold }: { cold: EvidenceRef | null }) {
+export function Hero({ receipt }: { receipt: EvidenceRef | null }) {
   let i = 0;
   return (
     <header className="mr-hero" id="top">
@@ -40,13 +43,13 @@ export function Hero({ cold }: { cold: EvidenceRef | null }) {
               </span>
             ))}
           </h1>
-          <p className="mr-sub">A sponsor approved a call, the call reverted, and the sponsor still paid. <span className="mr-mark">Merit never approves more gas than has been paid in for that user.</span></p>
+          <p className="mr-sub">Part of what a user pays the app becomes gas credit for that user. Someone who never paid is declined before the app runs. <span className="mr-mark">Merit never approves more gas than has been paid in for that user.</span></p>
           <div className="mr-doors">
             <a className="mr-btn" href="#idea">See the idea</a>
             <a className="mr-btn mr-btn--ghost" href="#check">Check an address</a>
           </div>
         </div>
-        {cold ? <ColdReceipt r={cold} /> : <Notice>Evidence pending. The transaction was not in the evidence files at build time, so no receipt is printed.</Notice>}
+        {receipt ? <HeroReceipt r={receipt} /> : <Notice>Evidence pending. The transaction was not in the evidence files at build time, so no receipt is printed.</Notice>}
       </div>
     </header>
   );

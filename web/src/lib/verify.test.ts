@@ -146,6 +146,11 @@ describe('merit evidence parsing', () => {
     expect(f.refs).toHaveLength(0);
     expect(f.why).toMatch(/not run live/);
   });
+  it('a self-paid purchase is expected to be self-paid and never names the sponsor as payer', () => {
+    const f = parseMeritEvidence({ live: true, mode: 'live', sponsor: '0x' + 'a1'.repeat(20), txs: [{ role: 'a-buys', hash: H, claims: { type: '0x2', payer: null, classification: 'NOT_SPONSORED' } }] }, 'merit/c.json');
+    expect(f.refs[0].expect).toBe('self');
+    expect(f.refs[0].payer).toBeNull();
+  });
   it('reads txs[] entries with claims, and falls back to the file sponsor for the payer', () => {
     const f = parseMeritEvidence({ live: true, mode: 'live', sponsor, txs: [{ role: 'sponsored-use', hash: H, claims: { type: '0x53', sender: S, classification: 'SPONSORED_SUCCESS' } }] }, 'merit/b.json');
     expect(f.live).toBe(true);

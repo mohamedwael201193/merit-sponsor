@@ -29,7 +29,7 @@ export function Paper({ tag, title, caption, hash, data, loading, error, sender,
       <dl>
         <Ln k="tx" d={0}><a href={txUrl(hash)} target="_blank" rel="noreferrer"><Short v={hash} /></a></Ln>
         <Ln k="type" d={80}>{type ?? un}</Ln>
-        <Ln k="status" d={160}>{v?.status === 'success' ? 'success' : v?.status === 'failed' ? 'reverted' : un}</Ln>
+        <Ln k="status" d={160}>{v?.status === 'success' ? 'success' : v?.status === 'failed' ? (v.type === '0x53' && v.outcome === 'SENDER_PAID' ? 'declined' : 'reverted') : un}</Ln>
         <Ln k="payer" d={240}>{v?.payer ? <Short v={v.payer} /> : loading ? '…' : v?.type && v.type !== '0x53' ? 'none, plain tx' : un}</Ln>
         <Ln k="sender" d={320}>{from ? <Short v={from} /> : un}</Ln>
         <Ln k="gas x price" d={400}>{data?.gasUsed != null && data.price != null ? `${data.gasUsed.toString()} x ${gwei(data.price)}` : un}</Ln>

@@ -20,7 +20,7 @@ const HASH_KEYS = /^(tx_?hash|transaction_?hash|hash|broadcast_?hash)$/i;
 function normExpect(v: unknown): 'sponsored' | 'declined' | 'self' | null {
   if (typeof v !== 'string') return null;
   const s = v.toLowerCase();
-  if (/self[_ -]?paid/.test(s)) return 'self';
+  if (/self[_ -]?paid|not[_ -]?sponsored/.test(s)) return 'self';
   if (/declin|reject|refus/.test(s)) return 'declined';
   if (/sponsor|success|approved|paid/.test(s)) return 'sponsored';
   return null;
@@ -95,6 +95,7 @@ const CLASS_EXPECT: Record<string, EvidenceRef['expect']> = {
   SPONSORED_SUCCESS: 'sponsored',
   SPONSORED_REVERT: 'sponsored',
   DECLINED_SENDER_PAID: 'declined',
+  NOT_SPONSORED: 'self',
 };
 
 /**
@@ -127,7 +128,8 @@ export function parseMeritEvidence(doc: unknown, file: string): MeritFile {
       label: [e.role, e.label, e.name, e.step].find((x) => typeof x === 'string') as string | undefined ?? `${file.replace(/\.json$/, '')} #${i + 1}`,
       expect: (cls && CLASS_EXPECT[cls]) || normExpect(get('expect') ?? cls),
       expectType: str(get('type')),
-      payer: addr(get('payer')) ?? sponsor,
+      // A plain transaction has no payer: never name the sponsor on one.
+      payer: addr(get('payer')) ?? (['0x53', null].includes(str(get('type'))?.toLowerCase() ?? null) ? sponsor : null),
       sender: addr(get('sender')) ?? addr(get('from')),
       classification: cls,
       block: str(get('blockNumber')),

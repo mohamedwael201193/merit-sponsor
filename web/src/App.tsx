@@ -4,10 +4,10 @@ import { EvidenceGroups } from './components/Evidence';
 import { AddressCheck, LiveState } from './components/Live';
 import { FixDiagram, HowSteps } from './components/Diagrams';
 import { Hero } from './components/Hero';
-import { baselineRefs, deployment, meritEvidence } from './lib/sources';
+import { baselineRefs, deployment, meritEvidence, meritRefs } from './lib/sources';
 
 const REPO = 'https://github.com/mohamedwael201193/merit-sponsor';
-const COLD_TX = '0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc';
+const HERO_TX = '0xb1d97145e626822ad6a28fb02be0f252245fe8ef024385b04b2b1d476ea16963';
 
 const NAV: Array<[string, string]> = [
   ['#idea', 'The idea'], ['#how', 'How it works'], ['#live', 'Live state'],
@@ -70,13 +70,13 @@ function Copy({ text }: { text: string }) {
 }
 
 export default function App() {
-  const cold = baselineRefs.find((r) => r.hash.toLowerCase() === COLD_TX) ?? null;
+  const receipt = meritRefs.find((r) => r.hash.toLowerCase() === HERO_TX) ?? null;
   return (
     <>
       <a href="#idea" className="sr-only focus:not-sr-only" style={{ position: 'absolute', zIndex: 50, padding: 12, background: 'var(--mr-accent)' }}>Skip to the idea</a>
       <Nav />
       <main>
-        <Hero cold={cold} />
+        <Hero receipt={receipt} />
 
         <Section id="idea" dark title="Merit never approves more gas than has been paid in for that user." lead="The same call is approved for someone who paid the app, and declined for someone who never did. The check runs in willPay, before the app runs.">
           <FixDiagram />
