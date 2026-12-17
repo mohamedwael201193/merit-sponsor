@@ -146,7 +146,7 @@ const save = (name, svg) => { writeFileSync(path.join(HERE, name), svg.toString(
 
 // ---------------------------------------------------------------- terminal: output saved from a live run
 {
-  const lines = readFileSync(path.join(HERE, 'try-output.txt'), 'utf8').trimEnd().split('\n');
+  const lines = readFileSync(path.join(HERE, 'try-output.txt'), 'utf8').trimEnd().split(/\r?\n/);
   const lh = 29; const H = 150 + lines.length * lh;
   const s = new Svg(1280, H, 'npm run try on Pharos Atlantic', lines.join(' '));
   s.rect(1, 1, 1278, H - 2, { r: 20, fill: C.ink, stroke: '#3a414c' });
