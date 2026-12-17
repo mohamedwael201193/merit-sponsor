@@ -5,8 +5,12 @@
   "description": "Merit client and evidence harness: preview, size, guarded send, inspect, keyless verify, boundary katas",
   "type": "module",
   "license": "Apache-2.0",
-  "engines": { "node": ">=20.11.0" },
-  "bin": { "merit": "./bin/merit.mjs" },
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "bin": {
+    "merit": "./bin/merit.mjs"
+  },
   "scripts": {
     "test": "node --test --test-timeout=240000 --test-concurrency=1",
     "merit": "node bin/merit.mjs",
@@ -15,5 +19,8 @@
   },
   "dependencies": {
     "ethers": "^6.13.0"
+  },
+  "overrides": {
+    "ws": "^8.23.3"
   }
 }
