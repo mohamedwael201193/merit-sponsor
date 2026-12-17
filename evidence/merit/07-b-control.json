@@ -1,0 +1,142 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 7,
+  "slug": "b-control",
+  "title": "Control: B buys for itself once, then sends one clean sponsored call",
+  "mode": "live",
+  "live": true,
+  "status": "PASS",
+  "note": "LIVE on Pharos Atlantic (688689): type 0x53 transactions through guardedSend. Re-verify keylessly with `npm run verify`.",
+  "chainId": 688689,
+  "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+  "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "createdAt": "2026-12-17T04:44:51.795Z",
+  "checks": [
+    {
+      "id": "7.b.credit",
+      "desc": "B credit rose by exactly half the fee",
+      "expected": "1000000000000000",
+      "actual": "1000000000000000",
+      "pass": true
+    },
+    {
+      "id": "7.b.approved",
+      "desc": "the call is approved",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "7.b.class",
+      "desc": "approved, payer paid, sender paid nothing",
+      "expected": "SPONSORED_SUCCESS",
+      "actual": "SPONSORED_SUCCESS",
+      "pass": true
+    },
+    {
+      "id": "7.b.sender-delta",
+      "desc": "sender balance changed by exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "7.b.credit-drop",
+      "desc": "credit fell by exactly the reservation",
+      "expected": "170406000000000",
+      "actual": "170406000000000",
+      "pass": true
+    }
+  ],
+  "txs": [
+    {
+      "role": "b-buys",
+      "hash": "0x83a28cd0ae86cdfb02e392a597a0e310169926331ba162e8e02de8caebafef97",
+      "context": true,
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x2",
+        "status": 1,
+        "blockNumber": "34833012",
+        "sender": "0x64BEB7681375973d67914B7c157Ff52DA37e4da4",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": null,
+        "gasLimit": "136362",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "82443",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "82443000000000",
+        "valueWei": "2000000000000000",
+        "senderBalanceBefore": "19979000000000000",
+        "senderBalanceAfter": "17896557000000000",
+        "senderDeltaWei": "-2082443000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "0",
+        "creditAfter": "1000000000000000",
+        "creditDeltaWei": "1000000000000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Cashback",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0x64BEB7681375973d67914B7c157Ff52DA37e4da4",
+              "amount": "1000000000000000",
+              "credit": "1000000000000000"
+            }
+          }
+        ],
+        "classification": "NOT_SPONSORED"
+      }
+    },
+    {
+      "role": "b-control",
+      "hash": "0x209537248c4fe7c183a9397ae63b7e50e3821f98d2fb01c869590ac80a68f54e",
+      "context": false,
+      "previewReason": "OK",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 1,
+        "blockNumber": "34833023",
+        "sender": "0x64BEB7681375973d67914B7c157Ff52DA37e4da4",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "85203",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "58491",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "58491000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "17896557000000000",
+        "senderBalanceAfter": "17896557000000000",
+        "senderDeltaWei": "0",
+        "sponsoredReserveWei": "170406000000000",
+        "sponsoredCreditAfter": "829594000000000",
+        "creditBefore": "1000000000000000",
+        "creditAfter": "829594000000000",
+        "creditDeltaWei": "-170406000000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Sponsored",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0x64BEB7681375973d67914B7c157Ff52DA37e4da4",
+              "nonce": "3",
+              "reserved": "170406000000000",
+              "credit": "829594000000000"
+            }
+          }
+        ],
+        "classification": "SPONSORED_SUCCESS"
+      }
+    }
+  ],
+  "notRunLive": [],
+  "observed": {
+    "sponsored": 1
+  }
+}

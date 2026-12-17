@@ -1,0 +1,221 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 1,
+  "slug": "flip-declined-then-sponsored",
+  "title": "Flip: C is declined and pays; once A buys for C, the same call is sponsored and C pays 0",
+  "mode": "live",
+  "live": true,
+  "status": "PASS",
+  "note": "LIVE on Pharos Atlantic (688689): type 0x53 transactions through guardedSend. Re-verify keylessly with `npm run verify`.",
+  "chainId": 688689,
+  "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+  "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "createdAt": "2026-12-17T04:43:22.719Z",
+  "checks": [
+    {
+      "id": "1.baseline",
+      "desc": "at block 34831542 exactly 45 PROS were locked for MeritSponsor",
+      "expected": "45000000000000000000",
+      "actual": "45000000000000000000",
+      "pass": true
+    },
+    {
+      "id": "1.preview",
+      "desc": "C has paid nothing: checkPayment declines with NOT_ENOUGH_CREDIT",
+      "expected": "NOT_ENOUGH_CREDIT",
+      "actual": "NOT_ENOUGH_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "1.credit0",
+      "desc": "C starts with 0 credit",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "1.c.reason",
+      "desc": "preview of the exact signed fields declines with NOT_ENOUGH_CREDIT",
+      "expected": "NOT_ENOUGH_CREDIT",
+      "actual": "NOT_ENOUGH_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "1.c.not-approved",
+      "desc": "the call is not approved",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "1.c.class",
+      "desc": "receipt, fee and balance say: declined, sender paid",
+      "expected": "DECLINED_SENDER_PAID",
+      "actual": "DECLINED_SENDER_PAID",
+      "pass": true
+    },
+    {
+      "id": "a-buys-for-c.credit",
+      "desc": "C's credit rose by exactly half the fee",
+      "expected": "1000000000000000",
+      "actual": "1000000000000000",
+      "pass": true
+    },
+    {
+      "id": "1.c-after.approved",
+      "desc": "the call is approved",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "1.c-after.class",
+      "desc": "approved, payer paid, sender paid nothing",
+      "expected": "SPONSORED_SUCCESS",
+      "actual": "SPONSORED_SUCCESS",
+      "pass": true
+    },
+    {
+      "id": "1.c-after.sender-delta",
+      "desc": "sender balance changed by exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "1.c-after.credit-drop",
+      "desc": "credit fell by exactly the reservation",
+      "expected": "170406000000000",
+      "actual": "170406000000000",
+      "pass": true
+    }
+  ],
+  "txs": [
+    {
+      "role": "c-declined",
+      "hash": "0x4379f6708f4deb13601855dd6b0a97d46d6c91ea55447526923c9ae66f48422e",
+      "context": false,
+      "previewReason": "NOT_ENOUGH_CREDIT",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 0,
+        "blockNumber": "34832884",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "80000",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "25495",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "25495000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "19949512000000000",
+        "senderBalanceAfter": "19924017000000000",
+        "senderDeltaWei": "-25495000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "0",
+        "creditAfter": "0",
+        "creditDeltaWei": "0",
+        "otherApps": {},
+        "events": [],
+        "classification": "DECLINED_SENDER_PAID"
+      }
+    },
+    {
+      "role": "a-buys-for-c",
+      "hash": "0xf8652d0074686b013239df0550b3134152c1e6657d3518cf6fd8355a505a3853",
+      "context": true,
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x2",
+        "status": 1,
+        "blockNumber": "34832891",
+        "sender": "0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": null,
+        "gasLimit": "137241",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "82989",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "82989000000000",
+        "valueWei": "2000000000000000",
+        "senderBalanceBefore": "14551031000000000",
+        "senderBalanceAfter": "12468042000000000",
+        "senderDeltaWei": "-2082989000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "0",
+        "creditAfter": "0",
+        "creditDeltaWei": "0",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Cashback",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+              "amount": "1000000000000000",
+              "credit": "1000000000000000"
+            }
+          }
+        ],
+        "classification": "NOT_SPONSORED"
+      }
+    },
+    {
+      "role": "c-sponsored",
+      "hash": "0xb1d97145e626822ad6a28fb02be0f252245fe8ef024385b04b2b1d476ea16963",
+      "context": false,
+      "previewReason": "OK",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 1,
+        "blockNumber": "34832902",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "85203",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "58491",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "58491000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "19924017000000000",
+        "senderBalanceAfter": "19924017000000000",
+        "senderDeltaWei": "0",
+        "sponsoredReserveWei": "170406000000000",
+        "sponsoredCreditAfter": "829594000000000",
+        "creditBefore": "1000000000000000",
+        "creditAfter": "829594000000000",
+        "creditDeltaWei": "-170406000000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Sponsored",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+              "nonce": "3",
+              "reserved": "170406000000000",
+              "credit": "829594000000000"
+            }
+          }
+        ],
+        "classification": "SPONSORED_SUCCESS"
+      }
+    }
+  ],
+  "notRunLive": [],
+  "observed": {
+    "baseline": {
+      "block": "34831542",
+      "lockedWei": "45000000000000000000",
+      "nativeWei": "0"
+    },
+    "sponsored": 1
+  }
+}

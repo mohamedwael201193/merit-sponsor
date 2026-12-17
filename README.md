@@ -49,6 +49,26 @@ The registry charges a sponsor at most the reservation, so whoever locks the reg
 
 ## Evidence
 
+**On chain, against Merit** (17 December 2026, three wallets: A, B and C)
+
+| Check | Result | Transaction |
+|---|---|---|
+| C has never paid and calls `use(1)` | Declined, C pays | [0x4379…422e](https://atlantic.pharosscan.xyz/tx/0x4379f6708f4deb13601855dd6b0a97d46d6c91ea55447526923c9ae66f48422e) |
+| A buys a pass for C | C gets 0.001 PROS of credit | [0xf865…3853](https://atlantic.pharosscan.xyz/tx/0xf8652d0074686b013239df0550b3134152c1e6657d3518cf6fd8355a505a3853) |
+| C makes the same `use(1)` call | Sponsored, C's balance unchanged | [0xb1d9…6963](https://atlantic.pharosscan.xyz/tx/0xb1d97145e626822ad6a28fb02be0f252245fe8ef024385b04b2b1d476ea16963) |
+| C reserves one unit of gas more than C's credit covers | Declined, C pays | [0xb70c…c796](https://atlantic.pharosscan.xyz/tx/0xb70c1b263e0ec01b0225158c20eb3bd31ea9af9acdddadc44528435eaf7ac796) |
+| C reserves the most gas that fits the credit | Sponsored | [0x36f0…3821](https://atlantic.pharosscan.xyz/tx/0x36f0891a674dbcac9c8f8ed95e51004ea567d6ee29730bce25570cf4f65c3821) |
+| An approved call reverts | Sponsor pays, from credit paid in for C | [0xe5d9…a2c2](https://atlantic.pharosscan.xyz/tx/0xe5d9a1e34bd2f8f07e0b78c5767c46c3281008f32c8761e6fde4baa9505fa2c2) |
+| C has credit in MeritPass and calls a different app | Declined, credit untouched | [0xb01b…b3ac](https://atlantic.pharosscan.xyz/tx/0xb01b73f4e821504ca946d072d7f9de8206c4e2f8141beebec1e742238bbeb3ac) |
+| A, with no credit, names C in `payerData` | Declined, C's credit untouched | [0x508b…5275](https://atlantic.pharosscan.xyz/tx/0x508bbb61a8a4b6ab8997c2382d45d1bd27c80ec48a74642bdb0ed3aadddb5275) |
+| A and C send sponsored calls at the same time | Both sponsored, in one block | [0x52cc…a254](https://atlantic.pharosscan.xyz/tx/0x52cc918999d23159c52e73e11cefcd3e1b003b9788b203c11f5a8772c2eba254), [0x175f…e5c6](https://atlantic.pharosscan.xyz/tx/0x175fdc164c40064308bfcc4ea0bf0f1b1a726cadec0297c568b270a2e7bee5c6) |
+| Control: B buys once and makes one clean call | Sponsored, B's balance unchanged | [0x2095…f54e](https://atlantic.pharosscan.xyz/tx/0x209537248c4fe7c183a9397ae63b7e50e3821f98d2fb01c869590ac80a68f54e) |
+| A's one purchase covers six calls | Sixth call sponsored, seventh declined | [0x494d…8169](https://atlantic.pharosscan.xyz/tx/0x494d927b387f343abfb325b98c3acd4ac967d648e3d05f8bcdfb52c4d5338169), [0x4249…386c](https://atlantic.pharosscan.xyz/tx/0x4249cf945e9e51aed4ea1739d2ab517c1aa30a8f49e0c9eb687b5f53fde5386c) |
+
+In total, 11 calls were sponsored and 5 were declined. Users paid in 0.004 PROS, the approved reservations came to 0.002452878 PROS, and the gas the sponsor actually paid came to 0.000492418 PROS. The organizers locked 45 PROS for Merit ([transaction](https://atlantic.pharosscan.xyz/tx/0x911132b9fdd4188d08f876977fd9f3581734a774bb72dca132db74e36db6b99a)). After the run and one [`lockPending()`](https://atlantic.pharosscan.xyz/tx/0x68b0a1263775cc00b23eb9f605eb81511d874e47609766226d312c934344356f) call, the locked balance was 45.003507582 PROS, so the run cost the organizers nothing.
+
+All three wallets belong to the author. This shows how the policy behaves; it is not user adoption. Raw records: [`evidence/merit/`](evidence/merit/).
+
 **On chain, against the challenge's ChallengeSponsor**
 
 | Check | Result | Transaction |
@@ -59,8 +79,6 @@ The registry charges a sponsor at most the reservation, so whoever locks the reg
 | Control: wallet B, clean call | Sponsored, B's balance unchanged | [0xcb7a…cde4](https://atlantic.pharosscan.xyz/tx/0xcb7a99fd6da140f1e48903fe04ff5ae921365c87dae315e67a409d250d96cde4) |
 
 Details and raw files: [`evidence/kit/`](evidence/kit/).
-
-**On chain, against Merit: not run yet.** A sponsor needs a minimum balance locked in the registry before the network lets it pay, and Merit does not have one yet. Until then Merit's own behaviour is shown only by the tests.
 
 ## Deployment
 

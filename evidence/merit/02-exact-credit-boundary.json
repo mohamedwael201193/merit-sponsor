@@ -1,0 +1,168 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 2,
+  "slug": "exact-credit-boundary",
+  "title": "Exact credit boundary: a reservation of credit + 1 unit of gas is declined, the largest reservation that fits is approved",
+  "mode": "live",
+  "live": true,
+  "status": "PASS",
+  "note": "LIVE on Pharos Atlantic (688689): type 0x53 transactions through guardedSend. Re-verify keylessly with `npm run verify`.",
+  "chainId": 688689,
+  "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+  "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "createdAt": "2026-12-17T04:43:34.961Z",
+  "checks": [
+    {
+      "id": "2.over.reservation",
+      "desc": "the declined reservation exceeds the credit by at most one unit of gas (one gas x maxFee)",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "2.over.reason",
+      "desc": "preview of the exact signed fields declines with NOT_ENOUGH_CREDIT",
+      "expected": "NOT_ENOUGH_CREDIT",
+      "actual": "NOT_ENOUGH_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "2.over.not-approved",
+      "desc": "the call is not approved",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "2.over.class",
+      "desc": "receipt, fee and balance say: declined, sender paid",
+      "expected": "DECLINED_SENDER_PAID",
+      "actual": "DECLINED_SENDER_PAID",
+      "pass": true
+    },
+    {
+      "id": "2.exact.approved",
+      "desc": "the call is approved",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "2.exact.class",
+      "desc": "approved, payer paid, sender paid nothing",
+      "expected": "SPONSORED_SUCCESS",
+      "actual": "SPONSORED_SUCCESS",
+      "pass": true
+    },
+    {
+      "id": "2.exact.sender-delta",
+      "desc": "sender balance changed by exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "2.exact.reserve",
+      "desc": "the approved reservation is the largest that fits",
+      "expected": "829594000000000",
+      "actual": "829594000000000",
+      "pass": true
+    },
+    {
+      "id": "2.exact.credit-drop",
+      "desc": "credit fell by exactly the reservation",
+      "expected": "829594000000000",
+      "actual": "829594000000000",
+      "pass": true
+    },
+    {
+      "id": "2.exact.rest",
+      "desc": "less than one unit of gas is left",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ],
+  "txs": [
+    {
+      "role": "c-credit-plus-one-gas",
+      "hash": "0xb70c1b263e0ec01b0225158c20eb3bd31ea9af9acdddadc44528435eaf7ac796",
+      "context": false,
+      "previewReason": "NOT_ENOUGH_CREDIT",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 0,
+        "blockNumber": "34832913",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "414798",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "25495",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "25495000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "19924017000000000",
+        "senderBalanceAfter": "19898522000000000",
+        "senderDeltaWei": "-25495000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "829594000000000",
+        "creditAfter": "829594000000000",
+        "creditDeltaWei": "0",
+        "otherApps": {},
+        "events": [],
+        "classification": "DECLINED_SENDER_PAID"
+      }
+    },
+    {
+      "role": "c-largest-fit",
+      "hash": "0x36f0891a674dbcac9c8f8ed95e51004ea567d6ee29730bce25570cf4f65c3821",
+      "context": false,
+      "previewReason": "OK",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 1,
+        "blockNumber": "34832922",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "414797",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "36591",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "36591000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "19898522000000000",
+        "senderBalanceAfter": "19898522000000000",
+        "senderDeltaWei": "0",
+        "sponsoredReserveWei": "829594000000000",
+        "sponsoredCreditAfter": "0",
+        "creditBefore": "829594000000000",
+        "creditAfter": "0",
+        "creditDeltaWei": "-829594000000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Sponsored",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+              "nonce": "5",
+              "reserved": "829594000000000",
+              "credit": "0"
+            }
+          }
+        ],
+        "classification": "SPONSORED_SUCCESS"
+      }
+    }
+  ],
+  "notRunLive": [],
+  "observed": {
+    "sponsored": 1
+  }
+}
