@@ -42,25 +42,7 @@ The decision has to happen in `willPay`, before the app runs. And `willPay` has 
 
 The order of events inside one sponsored transaction:
 
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant N as Pharos node
-    participant M as MeritSponsor
-    participant A as App
-    U->>N: type 0x53 call, payer = MeritSponsor
-    N->>M: willPay(context)
-    M->>M: credit for this user and app ≥ gasLimit × maxFeePerGas?
-    alt Covered
-        M->>M: subtract the reservation
-        M-->>N: true
-        N->>A: run the call
-        N->>M: charge the gas used
-    else Not covered
-        M-->>N: false
-        N-->>U: declined, the caller pays this attempt
-    end
-```
+<img src="docs/art/sequence.svg" width="100%" alt="The user sends a type 0x53 call naming MeritSponsor as payer. The node calls willPay. Covered: Merit subtracts the reservation and returns true, the node runs the app and charges Merit for the gas used. Not covered: Merit returns false, the app never runs, and the caller pays for the attempt.">
 
 ## Try it
 

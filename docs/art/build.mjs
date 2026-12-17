@@ -66,6 +66,30 @@ const save = (name, svg) => { writeFileSync(path.join(HERE, name), svg.toString(
   save('how.svg', s);
 }
 
+// ---------------------------------------------------------------- one transaction, step by step
+{
+  const s = new Svg(1280, 780, 'One sponsored transaction, step by step', 'The user sends a type 0x53 call naming MeritSponsor as payer. The node asks willPay. If the credit covers the reservation, Merit subtracts it and returns true, the node runs the app and charges Merit for the gas used. If not, Merit returns false, the app never runs and the caller pays for the attempt.');
+  s.rect(0, 0, 1280, 780, { r: 24, fill: C.ground });
+  const X = { user: 150, node: 470, merit: 800, app: 1130 };
+  s.rect(40, 330, 1200, 230, { r: 16, fill: C.okBg }); s.rect(40, 580, 1200, 160, { r: 16, fill: C.badBg });
+  for (const [k, t] of [['user', 'User'], ['node', 'Pharos node'], ['merit', 'MeritSponsor'], ['app', 'App']]) {
+    s.path(`M${X[k]} 96V744`, { stroke: C.line, sw: 2 });
+    s.rect(X[k] - 105, 40, 210, 58, { r: 12, fill: k === 'merit' ? C.accent : C.paper, stroke: k === 'merit' ? C.ink : C.line });
+    s.text(X[k], 77, t, { size: 23, font: 'd8', anchor: 'middle' });
+  }
+  const msg = (a, b, y, t, o = {}) => { const d = X[b] > X[a] ? 8 : -8; s.arrow(X[a] + d, y, X[b] - d, y, { stroke: o.c ?? C.ink, sw: 2.5 }); s.text((X[a] + X[b]) / 2, y - 14, t, { size: 20, font: o.font ?? 'd5', anchor: 'middle', max: Math.abs(X[b] - X[a]) - 24 }); };
+  msg('user', 'node', 150, 'type 0x53, payer = Merit'); msg('node', 'merit', 206, 'willPay(context)', { font: 'm6' });
+  s.rect(566, 236, 468, 64, { r: 12, fill: C.ink }); s.text(800, 275, 'credit ≥ gasLimit × maxFeePerGas ?', { size: 20, font: 'm6', fill: C.accent, anchor: 'middle' });
+  s.rect(60, 342, 150, 34, { fill: C.okBg }); s.rect(60, 592, 160, 34, { fill: C.badBg }); s.rect(1070, 644, 120, 32, { fill: C.badBg });
+  s.text(64, 366, 'Covered', { size: 24, font: 'd8', fill: C.ok }); s.text(64, 616, 'Not covered', { size: 24, font: 'd8', fill: C.bad });
+  s.text(820, 384, 'subtract the reservation', { size: 20, fill: C.ink });
+  msg('merit', 'node', 420, 'true', { font: 'm6', c: C.ok }); msg('node', 'app', 476, '', { c: C.ok }); s.text(635, 462, 'run the call', { size: 20, anchor: 'middle' });
+  msg('node', 'merit', 532, 'charge the gas used', { c: C.ok });
+  msg('merit', 'node', 650, 'false', { font: 'm6', c: C.bad }); msg('node', 'user', 706, 'caller pays this attempt', { c: C.bad });
+  s.text(1130, 666, 'never runs', { size: 20, font: 'd6', fill: C.bad, anchor: 'middle' });
+  save('sequence.svg', s);
+}
+
 // ---------------------------------------------------------------- six refusals
 {
   const items = [
