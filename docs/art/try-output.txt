@@ -1,0 +1,17 @@
+1. use(1) before paying: as expected
+   result          DECLINED_SENDER_PAID
+   gas fee         0.000025495 PROS
+   balance change  -0.000025495 PROS
+   https://atlantic.pharosscan.xyz/tx/0x0f50d0efe0ae7f337bc25116d18f1e10061f502181d855e558d4f71395711dbe
+
+2. buy a pass (credit 0.00004 PROS -> 0.00104 PROS): as expected
+   result          NOT_SPONSORED
+   gas fee         0.000048243 PROS
+   balance change  -0.002048243 PROS
+   https://atlantic.pharosscan.xyz/tx/0x9722a2207708c5f17f00164f0db899ed3a05fe69afa8d27aa86357d49fe68842
+
+3. use(1) paid by Merit: as expected
+   result          SPONSORED_SUCCESS
+   gas fee         0.000041391 PROS
+   balance change  0.0 PROS
+   https://atlantic.pharosscan.xyz/tx/0x05e42d5ca673c865591fa260a46717303f7a687c229554227377feb4c41b5979

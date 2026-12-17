@@ -10,7 +10,9 @@
     "deploy": "node scripts/deploy.mjs",
     "verify": "node client/bin/merit.mjs verify",
     "try": "node client/bin/merit.mjs try",
-    "proof": "node scripts/submission-proof.mjs"
+    "proof": "node scripts/submission-proof.mjs",
+    "art": "node docs/art/build.mjs",
+    "live-card": "node scripts/live-card.mjs"
   },
   "dependencies": {
     "ethers": "^6.13.0"

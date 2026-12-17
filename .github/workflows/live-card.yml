@@ -1,0 +1,30 @@
+# Redraws the status card in the README from the public RPC. It writes to the `status` branch only, never to main.
+name: Live status card
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: live-card
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run live-card -- "$RUNNER_TEMP/status/live.svg"
+      - name: Publish
+        run: |
+          cd "$RUNNER_TEMP/status"
+          git init -q -b status
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com"
+          git add live.svg
+          git commit -q -m "Status card"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" status

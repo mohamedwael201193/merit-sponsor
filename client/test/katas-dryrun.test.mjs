@@ -32,4 +32,7 @@ test('cost plan: upper bounds per wallet are compared with the balances before a
   assert.equal(ok.ok, true, formatPlan(ok));
   const tight = await costPlan(rpc, { fee, balances: { A: 5_000_000_000_000_000n, B: 19_980_000_000_000_000n, C: 19_950_000_000_000_000n } });
   assert.equal(tight.ok, false); assert.match(formatPlan(tight), /NOT ENOUGH/);
+  assert.deepEqual(tight.rows.map((r) => [r.purchases, r.declines]), [[3n, 2n], [1n, 0n], [1n, 4n]]);
+  const one = await costPlan(rpc, { fee, ids: [10], balances: { A: 0n, B: 0n, C: 0n } });
+  assert.equal(one.ok, true, 'a kata with only sponsored calls needs no balance');
 });

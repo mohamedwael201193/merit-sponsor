@@ -36,8 +36,9 @@ Amounts are in PROS. "Credit" is the sender's credit for the app being called, r
 | 9 | C calls `edit` on the guestbook before paying there; its MeritPass credit does not count | 0x53 | 0x0 | Declined | Sender | 0.000025835 | -0.000025835 | 0.0 → 0.0 | 34834410 → 34834411 | [0x724224…a14c](https://atlantic.pharosscan.xyz/tx/0x72422470743f56d47f93e57ad5d6901c048b104e12256c506db3a11e34e3a14c) |
 | 9 | C pays to sign the guestbook (self-paid) | 0x2 | 0x1 | Not sponsored | Sender | 0.000105904 | -0.002105904 | - | 34834419 → 34834420 | [0xa6e987…68f0](https://atlantic.pharosscan.xyz/tx/0xa6e98795b6a2cce24b704c9fe7204cfc5af7ca13fb6ea317aa76bb319dd968f0) |
 | 9 | C edits its note in the guestbook | 0x53 | 0x1 | Approved, ran | Merit | 0.00004252 | 0.0 | 0.001 → 0.00084 | 34834427 → 34834428 | [0x93251f…ea07](https://atlantic.pharosscan.xyz/tx/0x93251f748916cb3b62f0fae4c57871fe2003e733f00f34443f12a7628d76ea07) |
+| 0 | A calls `use(1)` with the client's default sizing (55,911 gas at 1.1 gwei) | 0x53 | 0x1 | Approved, ran | Merit | 0.000041391 | 0.0 | 0.00088 → 0.0008184979 | 34835458 → 34835459 | [0x158a44…95bf](https://atlantic.pharosscan.xyz/tx/0x158a44ceaa2be836efdaa85305b315de4c7ac49256a0a6070f879b9828c595bf) |
 
-**Totals:** 12 sponsored, 6 declined. Apps forwarded 0.005 PROS as credit; approved reservations 0.002612878 PROS; gas the sponsor paid 0.000534938 PROS.
+**Totals:** 13 sponsored, 6 declined. Apps forwarded 0.005 PROS as credit; approved reservations 0.0026743801 PROS; gas the sponsor paid 0.000576329 PROS.
 
 ## Check it without a key
 

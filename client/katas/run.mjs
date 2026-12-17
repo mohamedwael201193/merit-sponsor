@@ -25,18 +25,24 @@ export const evidenceName = (kata, mode) => `${stepName(kata)}${mode === 'live' 
 
 const exists = async (f) => access(f).then(() => true, () => false);
 
-/** Cost plan: upper bounds per wallet from chain data (fee, gas price). Printed and checked before the first send. */
-export async function costPlan(rpc, { fee, balances }) {
+// What each kata makes a wallet pay for itself: [purchases, declined calls]. Sponsored calls cost the wallet nothing.
+const COSTS = {
+  1: { A: [1n, 0n], C: [0n, 1n] }, 2: { C: [0n, 1n] }, 3: { A: [1n, 0n] }, 4: { C: [0n, 1n] }, 5: { A: [0n, 1n] },
+  6: { A: [1n, 0n] }, 7: { B: [1n, 0n] }, 8: { A: [0n, 1n] }, 9: { C: [1n, 1n] }, 10: {},
+};
+const total = (ids, slot, i) => ids.reduce((sum, id) => sum + (COSTS[id]?.[slot]?.[i] ?? 0n), 0n);
+
+/** Cost plan: upper bounds per wallet for the katas in `ids`, from chain data (fee, gas price). Printed and checked before the first send. */
+export async function costPlan(rpc, { fee, balances, ids = KATAS.map((k) => k.id) }) {
   // Native transfers and declines are charged at the block's effective price (base fee + 0 tip), not at eth_gasPrice. Use base fee x 1.5.
   const blk = await rpc.send('eth_getBlockByNumber', ['latest', false]);
   const gp = (BigInt(blk?.baseFeePerGas ?? await rpc.send('eth_gasPrice', [])) * 15n) / 10n;
   const selfGas = 200_000n * gp;    // a purchase transaction, upper bound
   const declineGas = 100_000n * gp; // a declined sponsored call: the sender pays the gas actually used, bounded here
-  const buys = { A: 3n, B: 1n, C: 1n };
-  const declines = { A: 2n, B: 0n, C: 4n };
   const rows = ['A', 'B', 'C'].map((s) => {
-    const need = buys[s] * (fee + selfGas) + declines[s] * declineGas;
-    return { slot: s, purchases: buys[s], declines: declines[s], needWei: need, balanceWei: balances[s], ok: balances[s] >= need };
+    const buys = total(ids, s, 0); const declines = total(ids, s, 1);
+    const need = buys * (fee + selfGas) + declines * declineGas;
+    return { slot: s, purchases: buys, declines, needWei: need, balanceWei: balances[s], ok: balances[s] >= need };
   });
   return { gasPriceWei: gp, rows, ok: rows.every((r) => r.ok) };
 }
@@ -113,7 +119,8 @@ export async function runKatas({ mode = 'local', only = null, evidenceDir, log =
     if (mode !== 'local') {
       const bal = {};
       for (const sl of ['A', 'B', 'C']) bal[sl] = BigInt(await ctxArgs.rpc.send('eth_getBalance', [ctxArgs.wallets[sl].address, 'latest']));
-      const plan = await costPlan(ctxArgs.rpc, { fee: ctxArgs.fee, balances: bal });
+      const ids = KATAS.filter((k) => (!only || only.includes(k.id)) && !recorded.some((d) => d.name === `${stepName(k)}.json`)).map((k) => k.id);
+      const plan = await costPlan(ctxArgs.rpc, { fee: ctxArgs.fee, balances: bal, ids });
       log(formatPlan(plan));
       if (mode === 'live' && !plan.ok) throw Object.assign(new Error('live run refused: the wallets cannot cover the cost plan. Nothing was sent.'), { code: 'UNFUNDED' });
     }

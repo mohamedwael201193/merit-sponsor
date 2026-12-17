@@ -62,6 +62,7 @@ const PLAIN: Record<string, string> = {
   cguestbookbeforepaying: 'C calls a second app before paying there',
   csignsguestbook: 'C pays to sign the second app',
   ceditsguestbook: 'C edits its note in the second app',
+  asizedcall: 'A’s call with the client’s tighter size',
   bcontrol: 'B makes one clean call',
 };
 const prettyLabel = (r: EvidenceRef) => {
@@ -137,7 +138,7 @@ export function EvidenceGroups({ baseline, meritFiles, merit }: { baseline: Evid
         {meritRefs.length > 0 ? (
           <>
             <p className="mr-lead">
-              Run on 17 December 2026 with three wallets that all belong to the author: 12 calls sponsored, 6 declined. Apps forwarded 0.005 PROS of customer payments as credit, and approvals used 0.002612878 PROS of it. Your browser re-checks each transaction now.
+              Run on 17 December 2026 with three wallets that all belong to the author: 13 calls sponsored, 6 declined. Apps forwarded 0.005 PROS of customer payments as credit, and approvals used 0.0026743801 PROS of it. Your browser re-checks each transaction now.
             </p>
             <Group refs={meritRefs} merit={merit} baseline={false} />
           </>

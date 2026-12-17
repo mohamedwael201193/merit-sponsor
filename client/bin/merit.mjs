@@ -33,7 +33,7 @@ const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlan
   merit balances [--user <0xaddr|A|B|C>]...   credit, vault status
   merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]
                  --local runs on anvil and --dry-run previews on the live RPC (no key needed); both write to client/evidence-local (gitignored).
-                 --live --broadcast prints a cost plan, then runs the 9 katas in order into evidence/merit, stopping at the first surprise. Recorded katas are skipped,
+                 --live --broadcast prints a cost plan, then runs the 10 katas in order into evidence/merit, stopping at the first surprise. Recorded katas are skipped,
                  so in this repository it has nothing left to run. To try Merit yourself, use merit try.
 Env: MERIT_SPONSOR, MERIT_APP, MERIT_RPC_URL, MERIT_ENV_FILE (wallet keys, never printed); deployments/atlantic.json is read by default`;
 

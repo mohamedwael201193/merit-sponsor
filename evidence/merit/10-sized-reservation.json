@@ -1,0 +1,108 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 10,
+  "slug": "sized-reservation",
+  "title": "Sizing: with the client's default sizing, one purchase covers at least 15 calls instead of 6",
+  "mode": "live",
+  "live": true,
+  "status": "PASS",
+  "note": "LIVE on Pharos Atlantic (688689): type 0x53 transactions through guardedSend. Re-verify keylessly with `npm run verify`.",
+  "chainId": 688689,
+  "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+  "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "createdAt": "2026-12-17T05:31:59.345Z",
+  "checks": [
+    {
+      "id": "10.sized.approved",
+      "desc": "the call is approved",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "10.sized.class",
+      "desc": "approved, payer paid, sender paid nothing",
+      "expected": "SPONSORED_SUCCESS",
+      "actual": "SPONSORED_SUCCESS",
+      "pass": true
+    },
+    {
+      "id": "10.sized.sender-delta",
+      "desc": "sender balance changed by exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "10.sized.credit-drop",
+      "desc": "credit fell by exactly the reservation",
+      "expected": "61502100000000",
+      "actual": "61502100000000",
+      "pass": true
+    },
+    {
+      "id": "10.covers",
+      "desc": "one purchase covers at least 15 calls at this reservation",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    }
+  ],
+  "txs": [
+    {
+      "role": "a-sized-call",
+      "hash": "0x158a44ceaa2be836efdaa85305b315de4c7ac49256a0a6070f879b9828c595bf",
+      "context": false,
+      "previewReason": "OK",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 1,
+        "blockNumber": "34835459",
+        "sender": "0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9",
+        "to": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "55911",
+        "maxFeePerGas": "1100000000",
+        "gasUsed": "41391",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "41391000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "6142213000000000",
+        "senderBalanceAfter": "6142213000000000",
+        "senderDeltaWei": "0",
+        "sponsoredReserveWei": "61502100000000",
+        "sponsoredCreditAfter": "818497900000000",
+        "creditBefore": "880000000000000",
+        "creditAfter": "818497900000000",
+        "creditDeltaWei": "-61502100000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Sponsored",
+            "args": {
+              "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+              "user": "0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9",
+              "nonce": "25",
+              "reserved": "61502100000000",
+              "credit": "818497900000000"
+            }
+          }
+        ],
+        "classification": "SPONSORED_SUCCESS"
+      }
+    }
+  ],
+  "notRunLive": [],
+  "observed": {
+    "sponsored": 1,
+    "sizing": {
+      "gasLimit": "55911",
+      "maxFeePerGas": "1100000000",
+      "reserveWei": "61502100000000",
+      "gasFeeWei": "41391000000000",
+      "callsPerPurchase": "16"
+    }
+  }
+}

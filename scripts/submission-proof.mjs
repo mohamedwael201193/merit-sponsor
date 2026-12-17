@@ -24,6 +24,7 @@ const WHAT = {
   'c-guestbook-before-paying': 'C calls `edit` on the guestbook before paying there; its MeritPass credit does not count',
   'c-signs-guestbook': 'C pays to sign the guestbook (self-paid)',
   'c-edits-guestbook': 'C edits its note in the guestbook',
+  'a-sized-call': "A calls `use(1)` with the client's default sizing (55,911 gas at 1.1 gwei)",
   'b-buys': 'B buys a pass (self-paid)',
   'b-control': '**Control:** B makes one clean call',
 };
