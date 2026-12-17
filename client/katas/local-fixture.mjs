@@ -14,7 +14,7 @@ import { FIXED_FEE } from './lib.mjs';
 const OUT = path.join(CLIENT_ROOT, '..', 'out');
 export const artifactPath = (file, name) => path.join(OUT, `${file}.sol`, `${name}.json`);
 export function artifactsAvailable() {
-  return ['MeritSponsor', 'MeritPass', 'MockRegistry'].every((n) => existsSync(artifactPath(n, n)));
+  return ['MeritSponsor', 'MeritPass', 'MockRegistry', 'Guestbook'].every((n) => existsSync(artifactPath(n, n)));
 }
 const art = (n) => { const j = JSON.parse(readFileSync(artifactPath(n, n), 'utf8')); return { abi: j.abi, bytecode: j.bytecode.object }; };
 
@@ -78,6 +78,7 @@ export async function deployFixture(provider) {
   const fee = ethers.parseEther('0.002');
   const pass = await (await deploy('MeritPass', owner, sponsorAddr, fee)).getAddress();
   const other = await (await deploy('MeritPass', owner, sponsorAddr, fee)).getAddress();
-  return { sponsor: sponsorAddr, fee, registry: await registry.getAddress(), apps: { pass, other }, wallets: { A, B, C } };
+  const guestbook = await (await deploy('Guestbook', C, sponsorAddr, fee)).getAddress();
+  return { sponsor: sponsorAddr, fee, registry: await registry.getAddress(), apps: { pass, other, guestbook }, wallets: { A, B, C } };
 }
 export { sponsorIface };

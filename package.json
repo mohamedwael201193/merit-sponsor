@@ -9,6 +9,7 @@
     "test": "forge test",
     "deploy": "node scripts/deploy.mjs",
     "verify": "node client/bin/merit.mjs verify",
+    "try": "node client/bin/merit.mjs try",
     "proof": "node scripts/submission-proof.mjs"
   },
   "dependencies": {

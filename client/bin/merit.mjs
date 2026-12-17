@@ -20,6 +20,8 @@ import { CHAIN_ID } from '../src/constants.mjs';
 
 const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlantic, type 0x53)
 
+  merit try      [--broadcast]                Your own wallet: one declined call, one purchase, then the same call paid by Merit.
+                 Needs MERIT_TRY_KEY in the environment and about 0.003 PROS. Dry run unless --broadcast.
   merit preview  --from <0xaddr|A|B|C> --call use[:N]|buy|buyFor:<address> | --to <0x> [--data 0x] [--value wei] [--max-fee-gwei G] [--json]
   merit send     --as <A|B|C> --call ... | --to <0x> [--data 0x] [--value wei] [--force] [--broadcast]
                  Dry run unless --broadcast. --broadcast takes NO value ("--broadcast false" is a usage error).
@@ -31,7 +33,8 @@ const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlan
   merit balances [--user <0xaddr|A|B|C>]...   credit, vault status
   merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]
                  --local runs on anvil and --dry-run previews on the live RPC (no key needed); both write to client/evidence-local (gitignored).
-                 --live --broadcast prints a cost plan, then runs the 8 katas in order into evidence/merit, resumable, stopping at the first surprise.
+                 --live --broadcast prints a cost plan, then runs the 9 katas in order into evidence/merit, stopping at the first surprise. Recorded katas are skipped,
+                 so in this repository it has nothing left to run. To try Merit yourself, use merit try.
 Env: MERIT_SPONSOR, MERIT_APP, MERIT_RPC_URL, MERIT_ENV_FILE (wallet keys, never printed); deployments/atlantic.json is read by default`;
 
 const toJson = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
@@ -105,6 +108,13 @@ async function main() {
       if (r.decision === 'DRY_RUN') console.log('dry run: signed but not broadcast. Add --broadcast to send.');
       return r.decision === 'DRY_RUN' ? 0 : 1;
     }
+    case 'try': {
+      needSponsor();
+      const key = process.env.MERIT_TRY_KEY;
+      if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) throw new UsageError('merit try needs MERIT_TRY_KEY in the environment: the private key of a funded Atlantic testnet wallet. It is never printed or stored');
+      const { runTry } = await import('../src/try.mjs');
+      return runTry({ rpc: provider, cfg, wallet: new ethers.Wallet(key.startsWith('0x') ? key : `0x${key}`, provider), broadcast: flags.broadcast === true });
+    }
     case 'inspect': {
       const hash = positional[1]; if (!hash) throw new UsageError('inspect <txHash>');
       const i = await inspect(hash, { rpc: provider, sponsor: cfg.sponsor });
@@ -113,7 +123,7 @@ async function main() {
         ...(i.found ? [`type ${i.type}  status ${i.status}  block ${i.blockNumber}`, `sender ${i.sender}  payer ${i.payer}`,
           `fee ${i.feeWei} wei = gasUsed ${i.gasUsed} x ${i.effectiveGasPrice}`,
           `sender balance ${i.senderBalanceBefore} -> ${i.senderBalanceAfter} (delta ${i.senderDeltaWei})`,
-          `credit delta ${i.creditDeltaWei}  pool ${i.poolBefore} -> ${i.poolAfter}`,
+          `credit delta ${i.creditDeltaWei}`,
           ...i.events.map((e) => `event ${e.name} ${JSON.stringify(e.args)}`)] : []),
         ...i.reasons.map((x) => `note: ${x}`)].join('\n'));
       return i.evidence ? 0 : 2;

@@ -30,6 +30,7 @@ export function readDeployments(file = DEFAULT_DEPLOYMENTS) {
     registry: d.registry ?? null,
     sponsor: d.contracts?.MeritSponsor?.address ?? null,
     pass: d.contracts?.MeritPass?.address ?? null,
+    guestbook: d.contracts?.Guestbook?.address ?? null,
     params: d.params ?? null,
   };
 }
@@ -52,7 +53,7 @@ export function loadConfig(env = process.env) {
     registry: dep.registry ?? null,
     params: dep.params ?? null,
     deploymentsFile: dep.file ?? null,
-    tenantApp2: pick(env.MERIT_APP2),
+    guestbook: pick(env.MERIT_GUESTBOOK || dep.guestbook),
     meritEvidenceDir: env.MERIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'merit'),
     kitEvidenceDir: env.MERIT_KIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'kit'),
     otherTarget: kitTarget(env),
@@ -61,20 +62,20 @@ export function loadConfig(env = process.env) {
 }
 
 /**
- * Loads PRIVATE_KEY_<slot> in-process (env first, then MERIT_ENV_FILE, then ../../cohort_102.env).
+ * Loads PRIVATE_KEY_<slot> in-process (environment first, then the file named by MERIT_ENV_FILE, then .env in the repo root).
  * The key is never returned in any printable structure other than the Wallet itself.
  */
 export function loadWallet(slot, provider, env = process.env) {
   const name = `PRIVATE_KEY_${String(slot).toUpperCase()}`;
-  const file = env.MERIT_ENV_FILE || path.join(MERIT_ROOT, '..', 'cohort_102.env');
+  const file = env.MERIT_ENV_FILE || path.join(MERIT_ROOT, '.env');
   const key = env[name] || parseEnvFile(file)[name];
-  if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) throw new Error(`${name} is not available (set it in the environment or ${path.basename(file)}); not printing anything`);
+  if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) throw new Error(`${name} is not set (put it in the environment or in ${path.basename(file)})`);
   return new ethers.Wallet(key.startsWith('0x') ? key : `0x${key}`, provider);
 }
 
 /** Every configured key value, used only to assert evidence files never contain one. */
 export function knownSecrets(env = process.env) {
-  const file = env.MERIT_ENV_FILE || path.join(MERIT_ROOT, '..', 'cohort_102.env');
+  const file = env.MERIT_ENV_FILE || path.join(MERIT_ROOT, '.env');
   const f = parseEnvFile(file);
   return ['A', 'B', 'C'].map((s) => env[`PRIVATE_KEY_${s}`] || f[`PRIVATE_KEY_${s}`]).filter(Boolean);
 }

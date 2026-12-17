@@ -27,6 +27,12 @@ export const passIface = new ethers.Interface([
   'function passes(address) view returns (uint256)',
 ]);
 
+export const guestbookIface = new ethers.Interface([
+  'function sign(string note) payable',
+  'function edit(string note)',
+  'function fee() view returns (uint256)',
+]);
+
 export const registryIface = new ethers.Interface([
   'function lockedBalanceOf(address) view returns (uint256)',
   'function maxGasPriceOf(address) view returns (uint256)',

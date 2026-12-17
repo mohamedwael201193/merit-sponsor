@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// The live program: eight katas, run in order. Each kata is one evidence file. Anything unexpected stops the run.
+// The live program: nine katas, run in order. Each kata is one evidence file. Anything unexpected stops the run.
 import { ethers } from 'ethers';
 import { sponsorIface } from '../src/abi.mjs';
-import { calls, FIXED_GAS, FIXED_FEE } from './lib.mjs';
+import { calls, FIXED_GAS, FIXED_FEE, NEVER_PAID } from './lib.mjs';
 import { fundingStatus } from './funding.mjs';
 import { BASELINE_BLOCK, BASELINE_LOCKED_WEI } from '../src/constants.mjs';
 
@@ -48,12 +48,18 @@ export const kata1 = {
       k.check('1.baseline', `at block ${BASELINE_BLOCK} exactly 45 PROS were locked for MeritSponsor`, BASELINE_LOCKED_WEI, fs.lockedWei);
       k.observed.baseline = { block: String(BASELINE_BLOCK), lockedWei: String(fs.lockedWei), nativeWei: String(fs.nativeBalanceWei) };
     }
+    if (k.dry) {
+      k.wallets.N = { address: NEVER_PAID };
+      const { pv } = await k.previewCall('N', use(k));
+      k.check('1.preview', 'an address nobody has paid for: checkPayment declines with NOT_ENOUGH_CREDIT', 'NOT_ENOUGH_CREDIT', pv.reasonName);
+      k.notRun('C declined, A buyFor(C), then the same use(1) from C', 'dry-run never broadcasts');
+      return;
+    }
     const { pv } = await k.previewCall('C', use(k));
     k.check('1.preview', 'C has paid nothing: checkPayment declines with NOT_ENOUGH_CREDIT', 'NOT_ENOUGH_CREDIT', pv.reasonName);
     k.check('1.credit0', 'C starts with 0 credit', 0n, await k.credit(k.apps.pass, C));
     const d = await spend(k, 'C', use(k), { role: 'c-declined', gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true });
-    if (!k.dry) declined(k, '1.c', d);
-    if (k.dry) { k.notRun('A buyFor(C), then the same call from C', 'dry-run never broadcasts'); return; }
+    declined(k, '1.c', d);
     const credit = await buyFor(k, 'A', 'C', 'a-buys-for-c');
     const s = await spend(k, 'C', use(k), { role: 'c-sponsored' });
     approvedOk(k, '1.c-after', s);
@@ -111,6 +117,13 @@ export const kata5 = {
   async run(k) {
     const C = k.addr('C');
     const payerData = ethers.AbiCoder.defaultAbiCoder().encode(['address'], [C]);
+    if (k.dry) {
+      k.wallets.N = { address: NEVER_PAID };
+      const { pv } = await k.previewCall('N', use(k), { payerData });
+      k.check('5.preview', 'an address with no credit names C and is declined', 'NOT_ENOUGH_CREDIT', pv.reasonName);
+      k.notRun('A names C', 'dry-run never broadcasts');
+      return;
+    }
     k.check('5.a-credit0', 'A holds no credit', 0n, await k.credit(k.apps.pass, k.addr('A')));
     const cBefore = await k.credit(k.apps.pass, C);
     const r = await spend(k, 'A', use(k), { role: 'a-names-c', payerData, gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true });
@@ -186,4 +199,29 @@ export const kata8 = {
   },
 };
 
-export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6, kata7, kata8];
+export const kata9 = {
+  id: 9, slug: 'second-app-no-registration', title: 'Second app: a Guestbook deployed by C, never registered with the sponsor, gives its own signer credit; MeritPass credit does not work there',
+  async run(k) {
+    const app = k.apps.guestbook;
+    if (!app) { k.notRun('second app', 'no Guestbook in deployments/atlantic.json'); return; }
+    const edit = calls.edit(app, 'edited');
+    if (k.dry) {
+      k.wallets.N = { address: NEVER_PAID };
+      const { pv } = await k.previewCall('N', edit);
+      k.check('9.preview', 'someone who never signed is declined', 'NOT_ENOUGH_CREDIT', pv.reasonName);
+      k.notRun('sign, then edit', 'dry-run never broadcasts');
+      return;
+    }
+    k.check('9.pass-credit', 'C holds credit in MeritPass', true, (await k.credit(k.apps.pass, k.addr('C'))) >= FIXED_GAS * FIXED_FEE);
+    const before = await spend(k, 'C', edit, { role: 'c-guestbook-before-paying', gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true, watch: [k.apps.pass] });
+    declined(k, '9.before', before);
+    await k.selfPaid('C', calls.sign(app, 'hello', k.fee), { role: 'c-signs-guestbook' });
+    const credit = await k.credit(app, k.addr('C'));
+    k.check('9.credit', 'signing gave C half the fee as credit in the Guestbook', k.fee / 2n, credit);
+    const r = await spend(k, 'C', edit, { role: 'c-edits-guestbook', gasLimit: FIXED_GAS, maxFee: FIXED_FEE, watch: [k.apps.pass] });
+    approvedOk(k, '9.edit', r);
+    k.check('9.edit.credit-drop', 'Guestbook credit fell by exactly the reservation', r.pv.reserve, credit - await k.credit(app, k.addr('C')));
+  },
+};
+
+export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6, kata7, kata8, kata9];

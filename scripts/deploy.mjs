@@ -5,7 +5,7 @@
 //
 // --send reads PRIVATE_KEY_DEPLOYER from .env or the environment. The key is never printed.
 // After deployment, someone must lock a balance for the sponsor in SponsorRegistry before it can
-// sponsor anything (see README, "Funding").
+// sponsor anything.
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

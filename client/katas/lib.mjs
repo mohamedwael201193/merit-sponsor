@@ -5,7 +5,7 @@
 //   dry-run  configured chain, read-only. Only previews run; every send is "not run live".
 //   live     configured chain, type 0x53 via guardedSend. Requires --live --broadcast and a funded sponsor.
 import { ethers } from 'ethers';
-import { sponsorIface, passIface } from '../src/abi.mjs';
+import { sponsorIface, passIface, guestbookIface } from '../src/abi.mjs';
 import { buildContext, preview } from '../src/preview.mjs';
 import { guardedSend, waitForReceipt, signCall, sendRawBatch } from '../src/send.mjs';
 import { inspect, toClaims } from '../src/inspect.mjs';
@@ -14,6 +14,8 @@ import { q, nodeMessage } from '../src/rpc.mjs';
 import { SPONSOR_FEE_CAP } from '../src/constants.mjs';
 
 export const FIXED_GAS = 80_000n;          // non-live previews and deliberate declines use fixed fields (labelled)
+/** An address nobody has ever paid for. Keyless dry runs preview it, because A, B and C hold credit since the live run. */
+export const NEVER_PAID = '0x000000000000000000000000000000000000bEEF';
 export const FIXED_FEE = SPONSOR_FEE_CAP;  // 2 gwei
 const SELF_GAS_MARGIN = 13n; // x1.3
 
@@ -21,6 +23,8 @@ export const calls = {
   use: (app, n = 1n) => ({ to: app, data: passIface.encodeFunctionData('use', [n]) }),
   buy: (app, fee) => ({ to: app, data: passIface.encodeFunctionData('buy'), value: fee }),
   buyZero: (app) => ({ to: app, data: passIface.encodeFunctionData('buy'), value: 0n }),
+  sign: (app, note, fee) => ({ to: app, data: guestbookIface.encodeFunctionData('sign', [note]), value: fee }),
+  edit: (app, note) => ({ to: app, data: guestbookIface.encodeFunctionData('edit', [note]) }),
   buyFor: (app, user, fee) => ({ to: app, data: passIface.encodeFunctionData('buyFor', [user]), value: fee }),
 };
 

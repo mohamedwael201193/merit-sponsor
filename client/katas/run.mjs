@@ -32,8 +32,8 @@ export async function costPlan(rpc, { fee, balances }) {
   const gp = (BigInt(blk?.baseFeePerGas ?? await rpc.send('eth_gasPrice', [])) * 15n) / 10n;
   const selfGas = 200_000n * gp;    // a purchase transaction, upper bound
   const declineGas = 100_000n * gp; // a declined sponsored call: the sender pays the gas actually used, bounded here
-  const buys = { A: 3n, B: 1n, C: 0n };
-  const declines = { A: 2n, B: 0n, C: 3n };
+  const buys = { A: 3n, B: 1n, C: 1n };
+  const declines = { A: 2n, B: 0n, C: 4n };
   const rows = ['A', 'B', 'C'].map((s) => {
     const need = buys[s] * (fee + selfGas) + declines[s] * declineGas;
     return { slot: s, purchases: buys[s], declines: declines[s], needWei: need, balanceWei: balances[s], ok: balances[s] >= need };
@@ -100,7 +100,7 @@ export async function runKatas({ mode = 'local', only = null, evidenceDir, log =
       const f = await fundingStatus(rpc, cfg.sponsor);
       if (!f.sponsoring) throw Object.assign(new Error(`live run refused: sponsor is not funded and enabled (${f.why}). Nothing was sent.`), { code: 'UNFUNDED', funding: f });
     }
-    ctxArgs = { rpc, rpcUrl: cfg.rpcUrl, sponsor: cfg.sponsor, fee, wallets, apps: { pass: cfg.app, other: cfg.otherTarget } };
+    ctxArgs = { rpc, rpcUrl: cfg.rpcUrl, sponsor: cfg.sponsor, fee, wallets, apps: { pass: cfg.app, other: cfg.otherTarget, guestbook: cfg.guestbook } };
     evidenceHeader = { chainId: Number(CHAIN_ID), sponsor: cfg.sponsor, app: cfg.app, rpc: cfg.rpcUrl };
   }
 
