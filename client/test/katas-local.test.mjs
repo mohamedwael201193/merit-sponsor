@@ -12,16 +12,16 @@ import { fakeRpc } from './helpers/fake-rpc.mjs';
 const haveAnvil = spawnSync('anvil', ['--version']).status === 0;
 const skip = !haveAnvil || !artifactsAvailable() ? 'anvil or merit/out artifacts not available (run forge build)' : false;
 
-test('katas (local anvil, real contracts): all nine pass, one purchase covers exactly six calls, every file is labelled not-live', { skip, timeout: 240_000 }, async () => {
+test('katas (local anvil, real contracts): all ten pass, one purchase covers exactly six calls, every file is labelled not-live', { skip, timeout: 240_000 }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'merit-katas-'));
   try {
     const { results } = await runKatas({ mode: 'local', evidenceDir: dir, log: () => {} });
-    assert.ok(results.length === 9);
+    assert.ok(results.length === 10);
     assert.ok(results.every((r) => r.status === 'PASS'), JSON.stringify(results.filter((r) => r.status !== 'PASS')));
     const files = await readdir(dir);
-    assert.equal(files.length, 9);
+    assert.equal(files.length, 10);
     for (const f of files) {
-      assert.match(f, /^0[1-9]-.*\.local\.json$/);
+      assert.match(f, /^(0[1-9]|10)-.*\.local\.json$/);
       const doc = JSON.parse(await readFile(path.join(dir, f), 'utf8'));
       assert.equal(doc.live, false); assert.match(doc.note, /NOT RUN LIVE/); assert.deepEqual(doc.txs, []);
       assert.ok(doc.checks.length > 0 && doc.checks.every((c) => c.pass));

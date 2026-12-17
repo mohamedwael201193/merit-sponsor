@@ -14,7 +14,7 @@ Addresses come from the committed [`deployments/atlantic.json`](../deployments/a
 
 ## Status
 
-The live program ran on 17 December 2026. Its nine evidence files are in [`evidence/merit/`](../evidence/merit/), and `merit verify` re-checks every transaction in them. The five transactions in `evidence/kit/` were paid by the starter kit's ChallengeSponsor, so they prove nothing about Merit; `merit verify` checks them separately.
+The live program ran on 17 December 2026. Its ten evidence files are in [`evidence/merit/`](../evidence/merit/), and `merit verify` re-checks every transaction in them. The five transactions in `evidence/kit/` were paid by the starter kit's ChallengeSponsor, so they prove nothing about Merit; `merit verify` checks them separately.
 
 To see Merit pay for a call from your own wallet, use `merit try`. `merit katas --live --broadcast` skips every recorded kata, so in this repository it has nothing left to run.
 
@@ -36,7 +36,7 @@ merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]
 - `preview` calls `checkPayment`. `buy` and `buyFor` read the price from `fee()` unless `--value` is given. When sizing is refused (no credit) it still shows the decision for fixed fields and says so.
 - `send` is a dry run unless `--broadcast` is present. `--broadcast`, `--force`, `--live` take no value; `--broadcast false` is a usage error (exit 2). A preview decline is not sent without `--force`. `maxFeePerGas` above the 2 gwei cap is refused even with `--force`. A JSON-RPC error reply is `REJECTED_BEFORE_INCLUSION`. A timeout or network error is looked up by the locally computed hash and reported `INCONCLUSIVE_TIMEOUT` if not found; nothing is ever resent automatically.
 
-Sizing (`src/size.mjs`): the estimate is made with `payer` set and a gas cap of `min(credit / maxFee, 1,000,000)`, then multiplied by 1.15 and clamped to what the credit can reserve. If the estimate fails, sizing says so and no gas value is guessed.
+Sizing (`src/size.mjs`): the estimate is made with `payer` set and a gas cap of `min(credit / maxFee, 1,000,000)`, then multiplied by 1.05 and clamped to what the credit can reserve. `maxFeePerGas` is the current base fee times 1.1, at most 2 gwei. Both margins are small because credit is spent by reservation. If the base fee rises above `maxFeePerGas`, the transaction waits. If the estimate fails, sizing says so and no gas value is guessed.
 
 Classes. Evidence: `SPONSORED_SUCCESS`, `SPONSORED_REVERT` (approved, status 0, payer paid, credit still spent), `DECLINED_SENDER_PAID` (status 0, no approval, credit unchanged, sender paid the fee). Not evidence: `PREVIEW_ONLY`, `REJECTED_BEFORE_INCLUSION`, `INCONCLUSIVE_TIMEOUT`, `NOT_SPONSORED`, `OTHER_PAYER`, `HISTORY_UNAVAILABLE`, `UNRESOLVED_ATTRIBUTION`. Fee attribution never rests on vault deltas.
 
@@ -55,6 +55,7 @@ Classes. Evidence: `SPONSORED_SUCCESS`, `SPONSORED_REVERT` (approved, status 0, 
 | 7 | Control: B buys for itself once, then one clean `use(1)`. B is used for nothing else. |
 | 8 | Running out: A's single purchase covers exactly six calls at 80,000 gas and 2 gwei, and the seventh is declined. Then, over the whole program: approved reservations <= cashback paid in; credit + approved = paid in to the wei; locked + unlocked balance >= the starting collateral. |
 | 9 | Second app: C deploys a Guestbook that was never registered. C's call there is declined although C has credit in MeritPass. C pays to sign, and its next call there is sponsored. |
+| 10 | Sizing: A sends one call with the client's default sizing. Its reservation is small enough for one purchase to cover at least 15 calls. |
 
 Live runs print a cost plan (upper bounds per wallet) and refuse if the wallets cannot cover it or the sponsor is not funded above the registry water level. Files go to `evidence/merit/NN-slug.json` and are never overwritten. A rerun skips recorded steps. A step that was started but not recorded leaves `.pending-NN-slug`; the run refuses to repeat it until you have checked its transactions and deleted the marker. Errors go to `evidence/merit/errors/`.
 
@@ -66,4 +67,4 @@ Live runs print a cost plan (upper bounds per wallet) and refuse if the wallets 
 
 ## Layout
 
-`src/` library (`inspect`, `kit`, `evidence`, `send`, `size`, `preview`, `config`) · `bin/merit.mjs` CLI · `katas/` the nine katas and the runner · `test/` · `src/encoder.mjs` is the kit's 0x53 encoder, copied at kit commit `1f17005` (Apache-2.0, notice kept; see [NOTICE](../NOTICE)).
+`src/` library (`inspect`, `kit`, `evidence`, `send`, `size`, `preview`, `config`) · `bin/merit.mjs` CLI · `katas/` the ten katas and the runner · `test/` · `src/encoder.mjs` is the kit's 0x53 encoder, copied at kit commit `1f17005` (Apache-2.0, notice kept; see [NOTICE](../NOTICE)).

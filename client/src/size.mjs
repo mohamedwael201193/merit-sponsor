@@ -16,17 +16,19 @@ export async function creditOf(rpc, sponsor, app, user, blockTag = 'latest') {
  * size(call, opts) -> smallest safe { gasLimit, maxFeePerGas } and the reservation saved vs the kit defaults.
  *
  *  call: { from, to, data?, value? }
- *  opts: { rpc, sponsor, maxFeeCap = 2 gwei, marginBps = 11500, feeHeadroomBps = 20000, tip = 0n, maxFee? }
+ *  opts: { rpc, sponsor, maxFeeCap = 2 gwei, marginBps = 10500, feeHeadroomBps = 11000, tip = 0n, maxFee? }
  *
  * - maxFeePerGas = max(requested ?? baseFee x headroom, baseFee + tip), clamped to the sponsor cap.
  * - The estimate is made with `payer` set, so it includes willPay, under a gas cap of
  *   min(credit / maxFee, 1,000,000): above that the reservation would not fit the user's credit anyway.
- * - gasLimit = ceil(estimate x 1.15), clamped to what the credit can reserve, floor(credit / maxFee).
+ * - Credit is spent by reservation, so both margins are small: the base fee on Atlantic has been a flat 1 gwei, and the
+ *   node's estimate is already above the gas used. If the base fee rises past maxFeePerGas the transaction waits; pass maxFee.
+ * - gasLimit = ceil(estimate x 1.05), clamped to what the credit can reserve, floor(credit / maxFee).
  * - If the estimate fails (for example the user has no credit, so the sponsor declines) the result is
  *   ok=false with reason ESTIMATE_FAILED and the node's message. No constant is guessed in its place.
  */
 export async function size(call, opts) {
-  const { rpc, sponsor, maxFeeCap = SPONSOR_FEE_CAP, marginBps = 11500, feeHeadroomBps = 20000, tip = 0n } = opts;
+  const { rpc, sponsor, maxFeeCap = SPONSOR_FEE_CAP, marginBps = 10500, feeHeadroomBps = 11000, tip = 0n } = opts;
   const notes = [];
   const cap = BigInt(maxFeeCap);
   const [block, gasPriceHex] = await Promise.all([rpc.send('eth_getBlockByNumber', ['latest', false]), rpc.send('eth_gasPrice', [])]);

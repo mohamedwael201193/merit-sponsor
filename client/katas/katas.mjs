@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The live program: nine katas, run in order. Each kata is one evidence file. Anything unexpected stops the run.
+// The live program: ten katas, run in order. Each kata is one evidence file. Anything unexpected stops the run.
 import { ethers } from 'ethers';
 import { sponsorIface } from '../src/abi.mjs';
 import { calls, FIXED_GAS, FIXED_FEE, NEVER_PAID } from './lib.mjs';
@@ -224,4 +224,19 @@ export const kata9 = {
   },
 };
 
-export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6, kata7, kata8, kata9];
+export const kata10 = {
+  id: 10, slug: 'sized-reservation', title: 'Sizing: with the client\'s default sizing, one purchase covers at least 15 calls instead of 6',
+  async run(k) {
+    if (k.dry) { k.notRun('one sized call', 'needs credit'); return; }
+    if (k.local) { k.notRun('one sized call', 'anvil has no payer-aware gas estimate'); k.check('10.local', 'six calls fit at 80,000 gas and 2 gwei', 6n, k.fee / 2n / (FIXED_GAS * FIXED_FEE)); return; }
+    const credit = await k.credit(k.apps.pass, k.addr('A'));
+    const r = await spend(k, 'A', use(k), { role: 'a-sized-call' });
+    approvedOk(k, '10.sized', r);
+    await dropOf(k, 'A', credit, r, '10.sized');
+    const covers = (k.fee / 2n) / r.pv.reserve;
+    k.observed.sizing = { gasLimit: String(r.insp.gasLimit), maxFeePerGas: String(r.insp.maxFeePerGas), reserveWei: String(r.pv.reserve), gasFeeWei: String(r.insp.feeWei), callsPerPurchase: String(covers) };
+    k.check('10.covers', 'one purchase covers at least 15 calls at this reservation', true, covers >= 15n);
+  },
+};
+
+export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6, kata7, kata8, kata9, kata10];
