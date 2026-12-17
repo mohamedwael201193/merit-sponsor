@@ -2,7 +2,7 @@
 
 **A Pharos gas sponsor that never approves more gas than has been paid in for that user.**
 
-Track 1, custom `willPay` policy contract. Pharos Atlantic testnet (chain 688689). PROS here is a testnet token.
+Track 1: Custom willPay Policy Contract. Pharos Atlantic testnet (chain 688689); PROS here is a testnet token. [Live site](https://merit-sponsor.vercel.app) · [Submission proof](SUBMISSION_PROOF.md)
 
 Apps that cover gas usually protect themselves with limits inside the app. That is too late: the sponsor has already approved the transaction, so when the app reverts, [the sponsor still pays](https://atlantic.pharosscan.xyz/tx/0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc). The decision has to happen in `willPay`, before the app runs, and `willPay` has to know who is a real customer.
 
@@ -67,7 +67,7 @@ The registry charges a sponsor at most the reservation, so whoever locks the reg
 
 In total, 11 calls were sponsored and 5 were declined. Users paid in 0.004 PROS, the approved reservations came to 0.002452878 PROS, and the gas the sponsor actually paid came to 0.000492418 PROS. The organizers locked 45 PROS for Merit ([transaction](https://atlantic.pharosscan.xyz/tx/0x911132b9fdd4188d08f876977fd9f3581734a774bb72dca132db74e36db6b99a)). After the run and one [`lockPending()`](https://atlantic.pharosscan.xyz/tx/0x68b0a1263775cc00b23eb9f605eb81511d874e47609766226d312c934344356f) call, the locked balance was 45.003507582 PROS, so the run cost the organizers nothing.
 
-All three wallets belong to the author. This shows how the policy behaves; it is not user adoption. Raw records: [`evidence/merit/`](evidence/merit/).
+All three wallets belong to the author. This shows how the policy behaves; it is not user adoption. Every transaction with its blocks and credit: [`SUBMISSION_PROOF.md`](SUBMISSION_PROOF.md). Raw records: [`evidence/merit/`](evidence/merit/).
 
 **On chain, against the challenge's ChallengeSponsor**
 
@@ -115,10 +115,10 @@ The user then sends a type `0x53` transaction to the app with `payer` set to the
 
 ## Compared with the starter kit
 
-The kit's sponsors hold a budget that an operator grants to each wallet. Merit has no grants: credit is created only by a payment, inside the app's own transaction. The `ISponsor` interface and the `0x53` encoder in `client/` come from the [starter kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit); see [NOTICE](NOTICE).
+The kit's sponsors hold a budget that an operator grants to each wallet. Merit has no grants: credit is created only by a payment, inside the app's own transaction. The `ISponsor` interface and the `0x53` encoder in `client/` come from the [starter kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit) (`main` at `1f17005`); see [NOTICE](NOTICE).
 
 ## Layout
 
 `src/` contracts · `test/` tests · `scripts/deploy.mjs` deployment (dry run by default) · `client/` command-line client · `web/` proof page · `evidence/` transaction records
 
-Licensed under Apache-2.0.
+Licensed under Apache-2.0. Pharos may merge this code into its examples with credit.
