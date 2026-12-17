@@ -1,8 +1,9 @@
-import { extractEvidenceRefs, type EvidenceRef } from './evidence';
+import { extractEvidenceRefs, parseMeritEvidence, type EvidenceRef, type MeritFile } from './evidence';
 import { parseDeployment, type Deployment } from './deployments';
 
-// Resolved at build time. A missing file simply yields an empty glob, never a build error.
-const evidenceFiles = import.meta.glob('../../../evidence/**/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+// Resolved at build time. A missing folder or file simply yields an empty glob, never a build error.
+const kitFiles = import.meta.glob('../../../evidence/kit/boundary-summary.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+const meritFiles = import.meta.glob('../../../evidence/merit/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 const deploymentFiles = import.meta.glob('../../../deployments/atlantic{,-run}.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 
 export const deployment: Deployment | null = (() => {
@@ -15,24 +16,16 @@ export const deployment: Deployment | null = (() => {
   return null;
 })();
 
-export const evidenceRefs: EvidenceRef[] = (() => {
+/** The five transactions of the challenge starter-kit baseline run. They name the challenge's own sponsor, not Merit. */
+export const baselineRefs: EvidenceRef[] = Object.entries(kitFiles).flatMap(([p, doc]) => extractEvidenceRefs(doc, `kit/${p.split('/').pop()}`));
+
+/** One entry per file found in evidence/merit/. Empty when the folder does not exist yet. */
+export const meritEvidence: MeritFile[] = Object.entries(meritFiles)
+  .sort(([a], [b]) => a.localeCompare(b))
+  .map(([p, doc]) => parseMeritEvidence(doc, `merit/${p.split('/').pop()}`));
+
+export const meritRefs: EvidenceRef[] = (() => {
   const seen = new Set<string>();
-  const out: EvidenceRef[] = [];
-  for (const [path, doc] of Object.entries(evidenceFiles)) {
-    const name = path.replace(/^.*\/evidence\//, '');
-    for (const r of extractEvidenceRefs(doc, name)) {
-      const k = r.hash.toLowerCase();
-      if (!seen.has(k)) {
-        seen.add(k);
-        out.push(r);
-      }
-    }
-  }
-  return out;
+  return meritEvidence.flatMap((f) => f.refs).filter((r) => (seen.has(r.hash.toLowerCase()) ? false : (seen.add(r.hash.toLowerCase()), true)));
 })();
 
-export const forensicsDoc: unknown | null = (() => {
-  const hit = Object.entries(evidenceFiles).find(([p]) => /challenge-02-ledger-forensics\.json$/.test(p));
-  return hit ? hit[1] : null;
-})();
-export const forensicsRefs: EvidenceRef[] = forensicsDoc ? extractEvidenceRefs(forensicsDoc, 'kit/challenge-02-ledger-forensics.json') : [];

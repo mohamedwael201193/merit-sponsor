@@ -6,7 +6,7 @@ function Lane({ title, nodes, delay = 0 }: { title: string; nodes: N[]; delay?: 
   return (
     <>
       <h3 className="mr-lane-title">{title}</h3>
-      <div ref={ref} className={`mr-lane ${className}`} role="img" aria-label={`${title}: ${nodes.map((n) => n.t).join(', then ')}`}>
+      <div ref={ref} className={`mr-lane ${className}`} role="img" aria-label={`${title}: ${nodes.map((n) => `${n.t}. ${n.s}`).join(' Then ')}`}>
         {nodes.flatMap((n, i) => [
           i > 0 ? <span key={`l${i}`} className="mr-link" style={{ '--ld': `${delay + i * 450}ms` } as React.CSSProperties} aria-hidden /> : null,
           <div key={n.t} className={`mr-node ${n.end ? `is-end-${n.end}` : ''}`}>{n.t}<small>{n.s}</small></div>,
@@ -22,22 +22,22 @@ export function FixDiagram() {
     <div className="mr-fix">
       <style>{`.mr-fix .mr-lane{grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr) 40px minmax(0,1fr)}@media (max-width:859px){.mr-fix .mr-lane{grid-template-columns:minmax(0,1fr)}}`}</style>
       <Lane
-        title="An in-app limit"
+        title="Someone who paid the app"
         nodes={[
-          { t: 'A bot calls', s: 'The paid function, signed by a new address.' },
-          { t: 'The limit passes', s: 'The sponsor approves the call.' },
-          { t: 'The call reverts', s: 'The reservation is already spent.' },
-          { t: 'The sponsor pays', s: 'Status 0x0, fee charged to the payer.', end: 'bad' },
+          { t: 'Calls use(1)', s: 'Their payment earned credit for this app.' },
+          { t: 'willPay reads credit', s: 'Credit covers gasLimit × maxFeePerGas.' },
+          { t: 'Approved', s: 'The reservation comes off their credit.' },
+          { t: 'The sponsor pays', s: 'From money paid in for this user.', end: 'ok' },
         ]}
       />
       <Lane
-        title="Merit"
+        title="Someone who never paid"
         delay={300}
         nodes={[
-          { t: 'A bot calls', s: 'The same call, from an address that never paid.' },
-          { t: 'willPay checks credit', s: 'No credit is on record for this address.' },
-          { t: 'Declined', s: 'The transaction is still included, status 0x0.' },
-          { t: 'The bot pays', s: 'The sender covers its own gas.', end: 'ok' },
+          { t: 'Calls use(1)', s: 'The same call, with no payment before it.' },
+          { t: 'willPay reads credit', s: 'There is none to cover the reservation.' },
+          { t: 'Declined', s: 'The app never runs. Status 0x0 is recorded.' },
+          { t: 'The caller pays', s: 'The sender covers its own gas.', end: 'ok' },
         ]}
       />
     </div>
@@ -45,15 +45,15 @@ export function FixDiagram() {
 }
 
 const STEPS = [
-  ['1', 'Pay the app', 'A customer buys the paid call. The app takes its fee.'],
-  ['2', 'Get cashback', 'A share of that fee comes back as credit for the same address.'],
-  ['3', 'Call for free', 'willPay sees the credit, approves, and the sponsor funds the next calls.'],
+  ['1', 'Pay', 'A user pays the app. While handling the payment, the app sends part of the fee to the sponsor: sponsor.cashback{value: x}(user).'],
+  ['2', 'Use', 'The user’s next calls to the app are sponsored, as long as their credit covers gasLimit × maxFeePerGas.'],
+  ['3', 'Never paid', 'willPay returns false. The app never runs, and the caller pays for the declined transaction.'],
 ];
 
 export function HowSteps() {
   const { ref, className } = useDrawn<HTMLOListElement>();
   return (
-    <ol ref={ref} className={`mr-steps ${className}`} aria-label="How a paying customer gets free calls">
+    <ol ref={ref} className={`mr-steps ${className}`} aria-label="How a payment turns into sponsored calls">
       <span className="mr-rail" aria-hidden />
       {STEPS.map(([n, t, p]) => (
         <li key={n}>

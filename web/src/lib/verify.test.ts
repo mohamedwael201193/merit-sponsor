@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { feeWei, formatWei, toBig, verifyTx, RawTx, RawReceipt, valueMoved } from './verify';
-import { extractEvidenceRefs } from './evidence';
+import { extractEvidenceRefs, parseMeritEvidence } from './evidence';
+import { requiredLocked } from './chain';
 import { parseDeployment } from './deployments';
 
 const H = '0x' + 'ab'.repeat(32);
@@ -134,5 +135,36 @@ describe('real kit evidence shape', () => {
     const fee2 = 1000n * 1_000_000_000n;
     const r = verifyTx({ tx: t2, receipt: RawReceipt.parse({ transactionHash: H, status: '0x1', type: '0x2', blockNumber: '0x1', gasUsed: '0x3e8', effectiveGasPrice: '0x3b9aca00' }), balBefore: 5n * 10n ** 18n, balAfter: 5n * 10n ** 18n - fee2, expect: 'self', expectType: '0x2' });
     expect(r.badge).toBe('PASS');
+  });
+});
+
+describe('merit evidence parsing', () => {
+  const sponsor = '0x' + '44'.repeat(20);
+  it('treats a non-live file as not run live, with no transactions', () => {
+    const f = parseMeritEvidence({ schema: 'merit-evidence/1', live: false, mode: 'local', txs: [{ hash: H }] }, 'merit/a.json');
+    expect(f.live).toBe(false);
+    expect(f.refs).toHaveLength(0);
+    expect(f.why).toMatch(/not run live/);
+  });
+  it('reads txs[] entries with claims, and falls back to the file sponsor for the payer', () => {
+    const f = parseMeritEvidence({ live: true, mode: 'live', sponsor, txs: [{ role: 'sponsored-use', hash: H, claims: { type: '0x53', sender: S, classification: 'SPONSORED_SUCCESS' } }] }, 'merit/b.json');
+    expect(f.live).toBe(true);
+    expect(f.refs[0].payer).toBe(sponsor);
+    expect(f.refs[0].expect).toBe('sponsored');
+    expect(f.refs[0].expectType).toBe('0x53');
+    expect(f.refs[0].label).toBe('sponsored-use');
+  });
+  it('maps a declined class and tolerates bare hash strings and junk', () => {
+    const f = parseMeritEvidence({ live: true, sponsor, txs: [{ txHash: H, classification: 'DECLINED_SENDER_PAID' }, '0x' + 'cd'.repeat(32), 5, null] }, 'merit/c.json');
+    expect(f.refs).toHaveLength(2);
+    expect(f.refs[0].expect).toBe('declined');
+    expect(parseMeritEvidence(null, 'x').live).toBe(false);
+    expect(parseMeritEvidence({ live: true, txs: [] }, 'x').live).toBe(false);
+  });
+});
+
+describe('registry minimum', () => {
+  it('is 40 PROS at a 2 gwei cap', () => {
+    expect(requiredLocked(2_000_000_000n)).toBe(40n * 10n ** 18n);
   });
 });

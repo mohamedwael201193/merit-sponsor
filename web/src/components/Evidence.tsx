@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { fetchTxFacts } from '../lib/chain';
-import type { EvidenceRef } from '../lib/evidence';
-import { toBig, verifyTx, type VerifyResult } from '../lib/verify';
+import type { EvidenceRef, MeritFile } from '../lib/evidence';
+import { toBig, verifyTx, isSameAddr, type VerifyResult } from '../lib/verify';
 import { Notice, BadgePill, Reveal, useSeen } from './ui';
 import { Paper } from './Receipt';
 
@@ -31,23 +31,46 @@ const opts = (ref: EvidenceRef) => ({ queryKey: ['tx', ref.hash], staleTime: Inf
 export const useVerified = (ref: EvidenceRef) => useQuery(opts(ref));
 
 const CAPTION: Record<string, string> = {
-  SPONSORED_EXECUTION_SUCCESS: 'Approved and executed. The payer paid.',
+  SPONSORED_EXECUTION_SUCCESS: 'Approved and ran. The payer paid.',
   SPONSORED_EXECUTION_REVERTED: 'Approved, then reverted. The payer still paid.',
   SPONSOR_DECLINED_AT_EXECUTION: 'Declined. The sender paid its own gas.',
   SELF_PAID_STANDARD_TX: 'Plain transaction. The sender paid.',
+  SPONSORED_SUCCESS: 'Approved and ran. The payer paid.',
+  SPONSORED_REVERT: 'Approved, then reverted. The payer still paid.',
+  DECLINED_SENDER_PAID: 'Declined. The sender paid its own gas.',
+};
+const PLAIN: Record<string, string> = {
+  cspoofattempt: 'Wallet C names A\u2019s budget',
+  atamperattempt: 'Wallet A calls a function the sponsor does not allow',
+  bcontrolattempt: 'Wallet B makes a clean call',
+  arevertstep: 'Wallet A makes a call that reverts',
+  adirectwillpaystep: 'Wallet A calls willPay directly, self-paid',
 };
 const prettyLabel = (r: EvidenceRef) => {
   const last = (r.label ?? r.file).split('/').pop() ?? '';
+  const plain = PLAIN[last.toLowerCase().replace(/[^a-z]/g, '')];
+  if (plain) return plain;
   return last.replace(/\.json$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').toLowerCase();
 };
 
-function Slip({ r, i }: { r: EvidenceRef; i: number }) {
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+/** Names the payer of one receipt. Uses the payer the chain reports once it is read, else the one the file records. */
+export function payerTag(payer: string | null, merit: string | null, baseline: boolean): string {
+  if (!payer) return 'Paid by the sender (no sponsor)';
+  if (merit && isSameAddr(payer, merit)) return 'Paid by the Merit sponsor';
+  return `Paid by ${baseline ? 'the challenge sponsor' : 'another sponsor'} ${short(payer)}`;
+}
+
+function Slip({ r, i, merit, baseline }: { r: EvidenceRef; i: number; merit: string | null; baseline: boolean }) {
   const q = useVerified(r);
   const { ref, pending, seen } = useSeen<HTMLDivElement>(3000);
+  const payer = q.data ? q.data.result.payer : r.payer;
   return (
     <div ref={ref} className={`mr-slip-wrap mr-slip ${pending ? 'is-pending' : seen ? 'is-in' : ''}`} style={{ animationDelay: `${(i % 3) * 90}ms` }}>
       <Paper
         slip
+        tag={payerTag(payer, merit, baseline)}
         title={prettyLabel(r)}
         caption={r.classification ? CAPTION[r.classification] ?? null : null}
         hash={r.hash}
@@ -62,34 +85,64 @@ function Slip({ r, i }: { r: EvidenceRef; i: number }) {
   );
 }
 
-export function EvidenceReceipts({ refs, merit }: { refs: EvidenceRef[]; merit: string | null }) {
+function Group({ refs, merit, baseline }: { refs: EvidenceRef[]; merit: string | null; baseline: boolean }) {
   const results = useQueries({ queries: refs.map(opts) });
-  if (refs.length === 0) return <div style={{ marginTop: 40 }}><Notice>Evidence pending. No evidence files were present when this page was built. Nothing is shown in their place.</Notice></div>;
   const done = results.filter((r) => !r.isLoading);
   const pass = done.filter((r) => r.data?.result.badge === 'PASS').length;
   const fail = done.filter((r) => r.data?.result.badge === 'FAIL').length;
   const unv = done.length - pass - fail;
-  const payers = new Map<string, number>();
-  refs.forEach((r) => r.payer && payers.set(r.payer.toLowerCase(), (payers.get(r.payer.toLowerCase()) ?? 0) + 1));
-  const sameAsMerit = merit && [...payers.keys()].every((p) => p === merit.toLowerCase());
   return (
-    <div>
+    <>
       <div className="mr-summary" aria-live="polite">
         <BadgePill badge={done.length < refs.length ? 'LOADING' : fail ? 'FAIL' : unv ? 'UNVERIFIED' : 'PASS'} />
         <p style={{ fontSize: 19, fontWeight: 600 }}>
           {done.length < refs.length ? `Checking ${refs.length} transactions…` : `${pass} of ${refs.length} pass${fail ? `, ${fail} fail` : ''}${unv ? `, ${unv} unverified` : ''}`}
         </p>
       </div>
-      <p className="mr-lead" style={{ marginTop: 12 }}>
-        {sameAsMerit
-          ? 'These transactions name the Merit sponsor as payer.'
-          : 'These transactions come from the starter kit baseline run against its reference sponsor, not against Merit. They show the failure and the fee attribution method Merit is built around.'}
-      </p>
       <div className="mr-slip-grid">
-        {refs.map((r, i) => <Slip key={r.hash} r={r} i={i} />)}
+        {refs.map((r, i) => <Slip key={r.hash} r={r} i={i} merit={merit} baseline={baseline} />)}
       </div>
+    </>
+  );
+}
+
+export function EvidenceGroups({ baseline, meritFiles, merit }: { baseline: EvidenceRef[]; meritFiles: MeritFile[]; merit: string | null }) {
+  const meritRefs = meritFiles.flatMap((f) => f.refs);
+  const skipped = meritFiles.filter((f) => !f.live);
+  return (
+    <div>
+      <section className="mr-ev" aria-labelledby="ev-merit">
+        <h3 id="ev-merit" className="mr-ev-h">Merit</h3>
+        {meritRefs.length > 0 ? (
+          <>
+            <p className="mr-lead">Transactions from Merit's own runs, read from <span className="mr-mono">evidence/merit/</span> and re-checked against the RPC.</p>
+            <Group refs={meritRefs} merit={merit} baseline={false} />
+          </>
+        ) : (
+          <div className="mr-panel mr-notrun">
+            <span className="mr-stamp mr-stamp--idle is-in" style={{ '--sd': '0ms' } as React.CSSProperties}>NOT RUN YET</span>
+            <p>No transaction has been sent through the Merit sponsor yet, so none is shown. Merit's behaviour is covered by the tests until then.</p>
+          </div>
+        )}
+        {skipped.length > 0 && (
+          <ul className="mr-skipped">
+            {skipped.map((f) => <li key={f.file}><span className="mr-mono">{f.file}</span>: {f.why}. No chain evidence.</li>)}
+          </ul>
+        )}
+      </section>
+
+      <section className="mr-ev" aria-labelledby="ev-base">
+        <h3 id="ev-base" className="mr-ev-h">Challenge baseline</h3>
+        <p className="mr-lead">
+          Five transactions from the starter kit's own run. They use the challenge's sponsor, not Merit. They show how a decline and a revert look on chain, and how the fee is traced to the wallet that paid it.
+        </p>
+        {baseline.length === 0
+          ? <div style={{ marginTop: 24 }}><Notice>The baseline evidence file was not present when this page was built, so nothing is shown.</Notice></div>
+          : <Group refs={baseline} merit={merit} baseline />}
+      </section>
+
       <Reveal><p style={{ marginTop: 36, maxWidth: '70ch', color: 'var(--mr-muted)' }}>
-        Sender change is the balance difference between the block before and the inclusion block. A second transaction from the same sender in that block makes the check fail instead of pass.
+        Each receipt is rebuilt from the RPC: type, payer, gas used times price, and the sender's balance change between the block before and the inclusion block. A second transaction from the same sender in that block makes the check fail instead of pass. A check that cannot finish says unverified.
       </p></Reveal>
     </div>
   );

@@ -1,9 +1,10 @@
-import { decodeFunctionResult, encodeFunctionData, parseAbi, parseAbiItem, toHex } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, parseAbi, parseAbiItem, toEventSelector, toHex } from 'viem';
 import { RawReceipt, RawTx } from './verify';
 
 export const CHAIN_ID = 688689;
 export const RPC_URL = 'https://atlantic.dplabs-internal.com';
 export const MAX_FEE = 2_000_000_000n; // 2 gwei, the Merit sponsor cap
+export const CHECK_GAS = 80_000n; // gas limit used for the address check
 
 let id = 1;
 async function rpc<T = unknown>(method: string, params: unknown[]): Promise<T> {
@@ -33,20 +34,18 @@ async function rpcBatch(calls: Array<{ method: string; params: unknown[] }>): Pr
 
 export const sponsorAbi = parseAbi([
   'function vaultStatus() view returns (uint256 lockedWei, uint256 maxGasPriceWei, uint256 pendingExitWei, uint256 exitReadyBlock)',
-  'function paused() view returns (bool)',
   'function maxFeeCap() view returns (uint256)',
-  'function minPrepaid() view returns (uint256)',
+  'function exitRecipient() view returns (address)',
   'function exitAnnouncedAt() view returns (uint256)',
+  'function exitFinished() view returns (bool)',
   'function creditOf(address app, address user) view returns (uint256)',
-  'function userInfo(address app, address user) view returns (uint256 credit, uint256 owed, bool usedFirstTry)',
-  'function firstTryPool(address app) view returns (uint256)',
-  'function appInfo(address app) view returns (( address admin, uint64 perTxGasCap, bool registered, bool active, uint128 perUserCap, bytes4 paidSelector ) cfg, uint256 pool)',
-  'function checkPayment((uint256 chainId, address sender, uint64 nonce, uint64 gasLimit, uint256 maxFeePerGas, uint256 effectivePriorityFeePerGas, (address to, uint256 value, bytes data)[] calls, bytes payerData) ctx) view returns (bool ok, uint8 reason, uint256 reserve, uint8 source)',
+  'function checkPayment((uint256 chainId, address sender, uint64 nonce, uint64 gasLimit, uint256 maxFeePerGas, uint256 effectivePriorityFeePerGas, (address to, uint256 value, bytes data)[] calls, bytes payerData) ctx) view returns (bool ok, uint8 reason, uint256 reserved)',
 ]);
 const passAbi = parseAbi(['function use(uint256 n) returns (uint256)']);
-const appRegistered = parseAbiItem(
-  'event AppRegistered(address indexed app, address indexed admin, bytes4 paidSelector, uint64 perTxGasCap, uint128 perUserCap, uint256 prepaid)',
-);
+const cashbackEvent = parseAbiItem('event Cashback(address indexed app, address indexed user, uint256 amount, uint256 credit)');
+const sponsoredEvent = parseAbiItem('event Sponsored(address indexed app, address indexed user, uint64 nonce, uint256 reserved, uint256 credit)');
+const CASHBACK_TOPIC = toEventSelector(cashbackEvent);
+const SPONSORED_TOPIC = toEventSelector(sponsoredEvent);
 
 type Abi = typeof sponsorAbi;
 async function call<N extends string>(to: string, fn: N, args: readonly unknown[] = []) {
@@ -55,97 +54,95 @@ async function call<N extends string>(to: string, fn: N, args: readonly unknown[
   return decodeFunctionResult({ abi: sponsorAbi as Abi, functionName: fn as never, data: out as `0x${string}` }) as unknown;
 }
 
+/** Registry water level: 1,000 txs per block x 20,000,000 gas per tx x the sponsor's gas-price cap (starter kit guide). */
+export const WATER_TXS_PER_BLOCK = 1000n;
+export const WATER_GAS_PER_TX = 20_000_000n;
+export const requiredLocked = (maxGasPriceWei: bigint) => WATER_TXS_PER_BLOCK * WATER_GAS_PER_TX * maxGasPriceWei;
+
+// The public Atlantic RPC rejects eth_getLogs ranges of 1,000 blocks or more. Totals are shown only while
+// the whole history since deployment fits in one request. After that they are left out.
+export const LOG_SPAN = 999n;
+
+export interface Totals { cashbackWei: bigint; approvedWei: bigint }
+
 export interface SponsorState {
   lockedWei: bigint;
   maxGasPriceWei: bigint;
   pendingExitWei: bigint;
-  paused: boolean;
   maxFeeCap: bigint;
+  exitRecipient: string;
   exitAnnouncedAt: bigint;
+  exitFinished: boolean;
+  /** Native balance of the sponsor contract: cashback that nobody has locked yet. */
+  waitingWei: bigint;
   head: bigint;
+  /** Sums of Cashback and Sponsored events since deployment, or null when that range is too long to read. */
+  totals: Totals | null;
 }
 
-export async function readSponsorState(sponsor: string): Promise<SponsorState> {
-  const [v, paused, cap, ann, head] = await Promise.all([
+const word = (data: string, i: number) => BigInt('0x' + data.slice(2 + i * 64, 2 + (i + 1) * 64));
+
+export async function readTotals(sponsor: string, from: bigint | null, head: bigint): Promise<Totals | null> {
+  if (from == null || head < from || head - from > LOG_SPAN) return null;
+  try {
+    const logs = await rpc<Array<{ topics: string[]; data: string }>>('eth_getLogs', [
+      { address: sponsor, topics: [[CASHBACK_TOPIC, SPONSORED_TOPIC]], fromBlock: toHex(from), toBlock: toHex(head) },
+    ]);
+    let cashbackWei = 0n;
+    let approvedWei = 0n;
+    for (const l of logs) {
+      if (l.topics[0] === CASHBACK_TOPIC) cashbackWei += word(l.data, 0); // amount
+      else if (l.topics[0] === SPONSORED_TOPIC) approvedWei += word(l.data, 1); // reserved
+    }
+    return { cashbackWei, approvedWei };
+  } catch {
+    return null;
+  }
+}
+
+export async function readSponsorState(sponsor: string, fromBlock: bigint | null): Promise<SponsorState> {
+  const [v, cap, rec, ann, fin, bal, head] = await Promise.all([
     call(sponsor, 'vaultStatus') as Promise<readonly [bigint, bigint, bigint, bigint]>,
-    call(sponsor, 'paused') as Promise<boolean>,
     call(sponsor, 'maxFeeCap') as Promise<bigint>,
+    call(sponsor, 'exitRecipient') as Promise<string>,
     call(sponsor, 'exitAnnouncedAt') as Promise<bigint>,
+    call(sponsor, 'exitFinished') as Promise<boolean>,
+    rpc<string>('eth_getBalance', [sponsor, 'latest']),
     rpc<string>('eth_blockNumber', []),
   ]);
-  return { lockedWei: v[0], maxGasPriceWei: v[1], pendingExitWei: v[2], paused, maxFeeCap: cap, exitAnnouncedAt: ann, head: BigInt(head) };
+  const h = BigInt(head);
+  const totals = await readTotals(sponsor, fromBlock, h);
+  return {
+    lockedWei: v[0], maxGasPriceWei: v[1], pendingExitWei: v[2], maxFeeCap: cap, exitRecipient: rec,
+    exitAnnouncedAt: ann, exitFinished: fin, waitingWei: BigInt(bal), head: h, totals,
+  };
 }
-
-export interface Tenant {
-  app: string;
-  admin: string;
-  active: boolean;
-  perTxGasCap: bigint;
-  perUserCap: bigint;
-  paidSelector: string;
-  poolWei: bigint;
-}
-
-// The public Atlantic RPC rejects eth_getLogs ranges of 1,000 blocks or more
-// (about 16 minutes at ~1 s blocks), so a full history scan from the browser is
-// not practical. Known tenants come from deployments/atlantic.json and are each
-// confirmed live through appInfo; the log scan only looks for newcomers in the
-// most recent window.
-const LOG_WINDOW = 999n;
-
-export async function readTenants(sponsor: string, knownApps: string[]): Promise<{ tenants: Tenant[]; note: string | null }> {
-  const topic0 = encodeTopic();
-  const head = BigInt(await rpc<string>('eth_blockNumber', []));
-  const apps = new Set<string>(knownApps.map((a) => a.toLowerCase()));
-  let note: string | null =
-    'Tenants listed: those in deployments/atlantic.json plus any registered in the last 999 blocks (the public RPC caps log ranges). Each one is confirmed live with appInfo.';
-  try {
-    const from = head > LOG_WINDOW ? head - LOG_WINDOW : 0n;
-    const logs = await rpc<Array<{ topics: string[] }>>('eth_getLogs', [{ address: sponsor, topics: [topic0], fromBlock: toHex(from), toBlock: toHex(head) }]);
-    for (const l of logs) apps.add(('0x' + l.topics[1].slice(-40)).toLowerCase());
-  } catch (e) {
-    note = `Recent-registration scan failed (${(e as Error).message}); showing known tenants only.`;
-  }
-  const tenants: Tenant[] = [];
-  for (const app of apps) {
-    const r = (await call(sponsor, 'appInfo', [app])) as readonly [
-      { admin: string; perTxGasCap: bigint; registered: boolean; active: boolean; perUserCap: bigint; paidSelector: string },
-      bigint,
-    ];
-    if (!r[0].registered) continue;
-    tenants.push({ app, admin: r[0].admin, active: r[0].active, perTxGasCap: r[0].perTxGasCap, perUserCap: r[0].perUserCap, paidSelector: r[0].paidSelector, poolWei: r[1] });
-  }
-  return { tenants, note };
-}
-
-function encodeTopic(): string {
-  // keccak topic0 of AppRegistered, taken from the viem-parsed ABI item
-  return appRegisteredTopic;
-}
-import { toEventSelector } from 'viem';
-const appRegisteredTopic = toEventSelector(appRegistered);
 
 export interface LookupResult {
-  credits: Array<{ app: string; credit: bigint; owed: bigint; usedFirstTry: boolean }>;
-  preview: { ok: boolean; reason: number; reserve: bigint; source: number } | null;
+  credit: bigint | null;
+  reserve: bigint;
+  /** How many use(1) calls the credit covers at CHECK_GAS and MAX_FEE. */
+  covers: bigint | null;
+  preview: { ok: boolean; reason: number; reserved: bigint } | null;
   previewError: string | null;
 }
 
-export async function lookupAddress(sponsor: string, pass: string | null, user: string, tenants: Tenant[]): Promise<LookupResult> {
-  const credits = await Promise.all(
-    tenants.map(async (t) => {
-      const [credit, owed, used] = (await call(sponsor, 'userInfo', [t.app, user])) as readonly [bigint, bigint, boolean];
-      return { app: t.app, credit, owed, usedFirstTry: used };
-    }),
-  );
-  if (!pass) return { credits, preview: null, previewError: 'MeritPass address not in deployments file' };
+export async function lookupAddress(sponsor: string, pass: string, user: string): Promise<LookupResult> {
+  const reserve = CHECK_GAS * MAX_FEE;
+  let credit: bigint | null = null;
+  try {
+    credit = (await call(sponsor, 'creditOf', [pass, user])) as bigint;
+  } catch {
+    credit = null;
+  }
+  const covers = credit == null ? null : credit / reserve;
   try {
     const data = encodeFunctionData({ abi: passAbi, functionName: 'use', args: [1n] });
-    const ctx = { chainId: BigInt(CHAIN_ID), sender: user, nonce: 0n, gasLimit: 150000n, maxFeePerGas: MAX_FEE, effectivePriorityFeePerGas: 0n, calls: [{ to: pass, value: 0n, data }], payerData: '0x' };
-    const r = (await call(sponsor, 'checkPayment', [ctx])) as readonly [boolean, number, bigint, number];
-    return { credits, preview: { ok: r[0], reason: Number(r[1]), reserve: r[2], source: Number(r[3]) }, previewError: null };
+    const ctx = { chainId: BigInt(CHAIN_ID), sender: user, nonce: 0n, gasLimit: CHECK_GAS, maxFeePerGas: MAX_FEE, effectivePriorityFeePerGas: 0n, calls: [{ to: pass, value: 0n, data }], payerData: '0x' };
+    const r = (await call(sponsor, 'checkPayment', [ctx])) as readonly [boolean, number, bigint];
+    return { credit, reserve, covers, preview: { ok: r[0], reason: Number(r[1]), reserved: r[2] }, previewError: null };
   } catch (e) {
-    return { credits, preview: null, previewError: (e as Error).message };
+    return { credit, reserve, covers, preview: null, previewError: (e as Error).message };
   }
 }
 
@@ -181,4 +178,3 @@ export async function fetchTxFacts(hash: string): Promise<TxFacts> {
   }
   return { tx: t, receipt: r, balBefore, balAfter };
 }
-

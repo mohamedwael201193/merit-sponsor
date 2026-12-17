@@ -261,3 +261,29 @@ code, .mr-mono { font-family: var(--mr-mono); }
   .mr-paper .mr-ln { opacity: 1; }
   .mr-reveal.is-pending { opacity: 1; transform: none; }
 }
+
+/* ---------- v2 additions ---------- */
+.mr-tag { display: inline-block; margin-bottom: 8px; padding: 2px 8px; background: var(--mr-ink); color: var(--mr-on-dark); font: 700 13.5px/1.4 var(--mr-mono); }
+.mr-funding { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; padding: 18px 24px; }
+.mr-funding p { flex: 1 1 340px; max-width: 70ch; }
+.mr-exit { margin-top: 24px; padding: 22px 24px; }
+.mr-exit h3 { font-size: 22px; }
+.mr-exit p { margin-top: 8px; max-width: 70ch; color: var(--mr-muted); }
+.mr-addr { overflow-wrap: anywhere; color: var(--mr-ink); }
+.mr-facts { margin: 20px 0 0; border-top: 2px solid var(--mr-ink); }
+.mr-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--mr-line); }
+.mr-facts dt { color: var(--mr-muted); }
+.mr-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; text-align: right; }
+.mr-ev { margin-top: 56px; }
+.mr-ev:first-child { margin-top: 40px; }
+.mr-ev-h { font-size: clamp(26px, 2.6vw, 36px); padding-top: 16px; border-top: 2px solid var(--mr-ink); }
+.mr-ev .mr-lead { margin-top: 12px; max-width: 64ch; color: var(--mr-muted); font-size: 18px; }
+.mr-notrun { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 24px; padding: 22px 24px; }
+.mr-notrun p { flex: 1 1 320px; max-width: 64ch; }
+.mr-skipped { margin: 16px 0 0; padding-left: 20px; color: var(--mr-muted); }
+.mr-skipped li { overflow-wrap: anywhere; }
+
+#idea h2 { max-width: 26ch; font-size: clamp(32px, 4vw, 54px); }
+.mr-summary > span, .mr-sec p a { min-width: 0; overflow-wrap: anywhere; }
+.mr-verdict h3 { font-size: clamp(22px, 6vw, 44px); }
+.mr-copy { position: static; display: block; margin: 0 0 16px auto; }

@@ -1,56 +1,34 @@
 import { useState } from 'react';
 import { Section, LogoMark, Reveal, SourceTag, Notice } from './components/ui';
-import { EvidenceReceipts } from './components/Evidence';
+import { EvidenceGroups } from './components/Evidence';
 import { AddressCheck, LiveState } from './components/Live';
 import { FixDiagram, HowSteps } from './components/Diagrams';
 import { Hero } from './components/Hero';
-import { deployment, evidenceRefs } from './lib/sources';
+import { baselineRefs, deployment, meritEvidence } from './lib/sources';
 
 const REPO = 'https://github.com/mohamedwael201193/merit-sponsor';
 const COLD_TX = '0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc';
 
 const NAV: Array<[string, string]> = [
-  ['#failure', 'Failure'], ['#fix', 'Fix'], ['#how', 'How it works'], ['#live', 'Live state'],
-  ['#check', 'Check an address'], ['#receipts', 'Receipts'], ['#bounds', 'Bounds'], ['#limits', 'Limits'], ['#reproduce', 'Reproduce'],
+  ['#idea', 'The idea'], ['#how', 'How it works'], ['#live', 'Live state'],
+  ['#check', 'Check an address'], ['#evidence', 'Evidence'], ['#limits', 'Limits'], ['#reproduce', 'Run it'],
 ];
 
-const BOUNDS: Array<[string, string]> = [
-  ['Pool exposure is bounded', 'A first try costs at most the tenant gas cap times the sponsor fee cap, and each address gets one. A flood can take the pool and nothing more. The live count is above.'],
-  ['Credit is bounded', 'A user\'s credit never exceeds the tenant\'s per-user cap. It comes only from a share of a fee that user paid, so farming credit with new addresses loses money.'],
-  ['Tenants are isolated', 'Each tenant has its own pool and its own slots. A declined call writes nothing.'],
-];
-
-const OWNER: Array<[string, string]> = [
-  ['setPaused(bool)', 'Pauses and unpauses. While paused, every call is declined.'],
-  ['setVaultMaxGasPrice()', 'One shot. Sets the registry gas cap to the immutable fee cap and nothing else.'],
-  ['announceExit() / cancelExit()', 'Announcing starts a 3-day timer and blocks new tenants. Cancel works until the exit is requested.'],
-  ['requestVaultExit()', 'Allowed only after the timer. Starts the registry full exit. Sponsorship stops while it is pending.'],
-  ['claimVaultExit()', 'After the registry delay. Sends only the claimed amount to the owner.'],
-  ['transferOwnership(address)', 'Hands all of the above to a new owner.'],
-];
+const EXIT_RECIPIENT = '0xAD03fE9B8b61a5b8a840F092E993370e214cEC6B';
 
 const LIMITS: Array<[string, string]> = [
-  ['Custody', 'All funds sit in one contract, locked in the SponsorRegistry, which supports only a full-balance exit. Per-tenant balances are accounting entries. Prepaid funds are not refundable, and credit is not redeemable.'],
-  ['First try pool', 'Any fresh address can take one capped first try until the pool is empty, so bots can race it. After that, calls are declined with POOL_EMPTY until a customer pays. A first try that never buys leaves its cost owed.'],
-  ['Approved reverts', 'willPay writes are kept when the target reverts. The credit is still debited and a first try still counts as used. There is no refund and there are no strikes.'],
-  ['Cashback trust', 'The app decides when and how much cashback to pay. A tenant that pays out more than it collects spends only its own money.'],
-  ['Idle balance', 'Cashback arrives as native balance and counts toward the registry water level only after someone calls lockPending().'],
-  ['Water level', 'The registry needs a locked balance above its water level, roughly 40 PROS at a 2 gwei cap, before it sponsors anything. The sponsor stays paused until then.'],
-  ['Reservation burn', 'Credit is debited by gasLimit x maxFeePerGas up front and never refunded. Sign maxFeePerGas at or below 2 gwei and a tight gasLimit.'],
-  ['Not audited', 'Version 1, written for a testnet. The test suite is all there is.'],
+  ['Credit is spent by reservation', 'The contract cannot see the final gas cost, so it takes gasLimit × maxFeePerGas from the credit. Unused reservation stays in the vault. Set a tight gasLimit.'],
+  ['A reverting call still costs credit', 'If an approved call reverts, the sponsor pays the gas, from money already paid in for that user. The user’s credit is still spent.'],
+  ['The first payment is not sponsored', 'Unless someone else pays for the user, as buyFor(user) does in MeritPass.'],
+  ['Cashback must be locked', 'Cashback sits in the contract until someone calls lockPending(). Anyone can. Until then, sponsored calls draw on the collateral.'],
+  ['A vault exit ends sponsorship for everyone', `It stops the sponsor for every user, including users with credit left. It takes a public announcement, a three-day wait, and the registry’s own delay. The money can only go to ${EXIT_RECIPIENT}, the challenge’s Event Treasury, fixed at deployment. While an exit is announced, cashback reverts, so an app that calls it directly cannot sell.`],
+  ['Who holds power', 'The deployer and that address can run the exit and have no other power. Nobody can pause the sponsor, change the cap, or edit credit.'],
+  ['Not audited', 'Testnet only.'],
 ];
 
-const REPRO = `git clone ${REPO}
-cd merit-sponsor
-
-# contracts: every gate and reason code, fuzz and invariants (Foundry)
-forge test
-
-# this page, built from the evidence files in ../evidence
-cd web
-npm install
-npm test
-npm run build`;
+const REPRO = `git clone ${REPO} && cd merit-sponsor
+forge test                # policy tests, no external libraries
+npm ci && npm run verify  # re-checks the on-chain evidence from the public RPC, no key needed`;
 
 function Nav() {
   const [open, setOpen] = useState(false);
@@ -59,7 +37,7 @@ function Nav() {
       <div className="mr-strip"><div className="mr-wrap"><i aria-hidden /><span>Pharos Atlantic testnet — PROS here is a testnet token</span></div></div>
       <nav className="mr-nav" aria-label="Sections">
         <div className="mr-wrap">
-          <a className="mr-brand" href="#failure" aria-label="Merit, top of page"><LogoMark /><span>Merit</span></a>
+          <a className="mr-brand" href="#top" aria-label="Merit, top of page"><LogoMark /><span>Merit</span></a>
           <ul className="mr-links">{NAV.map(([h, l]) => <li key={h}><a href={h}>{l}</a></li>)}</ul>
           <button type="button" className="mr-menu-btn" aria-expanded={open} aria-controls="mr-sheet" onClick={() => setOpen(!open)}>{open ? 'Close' : 'Menu'}</button>
         </div>
@@ -71,34 +49,41 @@ function Nav() {
   );
 }
 
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* fall through to the selection method */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  return ok;
+}
+
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState<'idle' | 'ok' | 'fail'>('idle');
   return (
-    <button type="button" className="mr-copy" onClick={() => navigator.clipboard.writeText(text).then(() => setDone('ok'), () => setDone('fail'))}>
-      {done === 'ok' ? 'Copied' : done === 'fail' ? 'Copy blocked, select the text' : 'Copy commands'}
+    <button type="button" className="mr-copy" onClick={() => copyText(text).then((ok) => setDone(ok ? 'ok' : 'fail'))}>
+      {done === 'ok' ? 'Copied' : done === 'fail' ? 'Copy blocked. Select the text.' : 'Copy commands'}
     </button>
   );
 }
 
 export default function App() {
-  const cold = evidenceRefs.find((r) => r.hash.toLowerCase() === COLD_TX) ?? null;
+  const cold = baselineRefs.find((r) => r.hash.toLowerCase() === COLD_TX) ?? null;
   return (
     <>
-      <a href="#fix" className="sr-only focus:not-sr-only" style={{ position: 'absolute', zIndex: 50, padding: 12, background: 'var(--mr-accent)' }}>Skip to the fix</a>
+      <a href="#idea" className="sr-only focus:not-sr-only" style={{ position: 'absolute', zIndex: 50, padding: 12, background: 'var(--mr-accent)' }}>Skip to the idea</a>
       <Nav />
       <main>
         <Hero cold={cold} />
 
-        <Section id="fix" dark title="Merit moves the decision into willPay." lead="A customer who already paid the app gets free next calls. An address that never paid is declined before anything runs, and it pays its own gas.">
+        <Section id="idea" dark title="Merit never approves more gas than has been paid in for that user." lead="The same call is approved for someone who paid the app, and declined for someone who never did. The check runs in willPay, before the app runs.">
           <FixDiagram />
         </Section>
 
-        <Section id="how" title="Pay, get cashback, call for free." lead="Credit comes only from fees the same address already paid, and willPay reads it on every call.">
+        <Section id="how" title="Pay, use, never paid." lead="Credit is created only by a payment, inside the app’s own transaction. Nobody grants it by hand, and nothing has to be registered.">
           <HowSteps />
-          <Reveal className="mr-panel mr-decline">
-            <h3>Never paid</h3>
-            <p>willPay declines the call. It is still included on chain, and the sender pays its own gas. One capped first try per address draws from the tenant pool.</p>
-          </Reveal>
         </Section>
 
         <Section id="live" title="Live state, read from the chain." lead="Your browser asks the public RPC directly. No key and no server of ours in between.">
@@ -107,32 +92,21 @@ export default function App() {
           )}
         </Section>
 
-        <Section id="check" title="Ask willPay about any address." lead="You get its credit per app and a live checkPayment preview.">
+        <Section id="check" title="Check an address." lead="See its credit in MeritPass, how many calls that pays for, and what checkPayment says right now.">
           <div style={{ marginTop: 40 }}>
             {deployment ? <AddressCheck d={deployment} /> : <Notice>Deployment pending. The address check needs the sponsor address from the deployments file.</Notice>}
           </div>
         </Section>
 
-        <Section id="receipts" title="Every transaction, re-checked here." lead="Each receipt is rebuilt from the RPC: type, payer, gas times price, and the sender's balance change. A check that cannot finish says unverified.">
-          <EvidenceReceipts refs={evidenceRefs} merit={deployment?.sponsor ?? null} />
+        <Section id="evidence" title="Evidence." lead="Two groups, kept apart. The first is Merit's own transactions. The second comes from the challenge's starter kit and does not involve Merit.">
+          <EvidenceGroups baseline={baselineRefs} meritFiles={meritEvidence} merit={deployment?.sponsor ?? null} />
         </Section>
 
-        <Section id="bounds" title="What it can cost, and who can do what.">
-          <div className="mr-two" style={{ marginTop: 48 }}>
-            <div>{BOUNDS.map(([k, v]) => <div className="mr-bound" key={k}><h3>{k}</h3><p>{v}</p></div>)}</div>
-            <div>
-              <h3 style={{ fontSize: 28, marginBottom: 12 }}>Owner powers</h3>
-              <p style={{ color: 'var(--mr-muted)', marginBottom: 20, maxWidth: '56ch' }}>This is the complete list. The owner cannot change a tenant's config, credit or pool, cannot mint credit, and cannot change the fee cap. After the timelock the owner can exit the whole vault, which includes tenant prepaid funds.</p>
-              <dl className="mr-dl">{OWNER.map(([k, v]) => <div key={k}><dt className="mr-fn">{k}</dt><dd>{v}</dd></div>)}</dl>
-            </div>
-          </div>
-        </Section>
-
-        <Section id="limits" title="Honest limits.">
+        <Section id="limits" title="Limits.">
           <dl className="mr-dl" style={{ marginTop: 40 }}>{LIMITS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </Section>
 
-        <Section id="reproduce" dark title="Run it yourself." lead="Every claim on this page can be re-run from the repository.">
+        <Section id="reproduce" dark title="Run it yourself." lead="Clone the repository, run the policy tests, and re-check the on-chain evidence from the public RPC.">
           <Reveal className="mr-term"><Copy text={REPRO} /><pre><code>{REPRO}</code></pre></Reveal>
           <p style={{ marginTop: 24 }}>Source: <a href={REPO} style={{ textDecoration: 'underline', textDecorationColor: 'var(--mr-accent)', textUnderlineOffset: 4 }}>{REPO}</a></p>
         </Section>
@@ -140,7 +114,7 @@ export default function App() {
       <footer>
         <div className="mr-wrap mr-foot-bar">
           <SourceTag off>Testnet</SourceTag>
-          <p style={{ marginTop: 12 }}>Pharos Atlantic testnet, chain 688689. PROS is a testnet token with no value. Merit v1 is not audited.</p>
+          <p style={{ marginTop: 12 }}>Pharos Atlantic testnet, chain 688689. PROS is a testnet token with no value. Merit is not audited.</p>
         </div>
       </footer>
     </>

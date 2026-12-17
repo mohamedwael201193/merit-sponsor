@@ -10,8 +10,9 @@ function ColdReceipt({ r }: { r: EvidenceRef }) {
   return (
     <div>
       <Printer
-        title="approved then reverts"
-        caption="Approved, then reverted. The payer still paid."
+        tag="Paid by the challenge sponsor"
+        title="wallet A: approved, then reverted"
+        caption="The call reverted. The sponsor paid the gas."
         hash={r.hash}
         data={q.data ?? null}
         loading={q.isLoading}
@@ -21,8 +22,7 @@ function ColdReceipt({ r }: { r: EvidenceRef }) {
         onRetry={() => q.refetch()}
       />
       <p style={{ marginTop: 28, maxWidth: '40ch', fontSize: 16, color: 'var(--mr-muted)' }}>
-        A real transaction from the kit baseline run, re-read from the public RPC just now. Not a Merit transaction.
-      </p>
+        A real transaction, read from the public RPC just now. Wallet A had a budget on the challenge’s own sponsor. It made a call that reverted, and that sponsor paid the gas. This is not a Merit transaction.</p>
     </div>
   );
 }
@@ -30,7 +30,7 @@ function ColdReceipt({ r }: { r: EvidenceRef }) {
 export function Hero({ cold }: { cold: EvidenceRef | null }) {
   let i = 0;
   return (
-    <header className="mr-hero" id="failure">
+    <header className="mr-hero" id="top">
       <div className="mr-wrap">
         <div>
           <h1 aria-label={H1.join(' ')}>
@@ -40,13 +40,13 @@ export function Hero({ cold }: { cold: EvidenceRef | null }) {
               </span>
             ))}
           </h1>
-          <p className="mr-sub">A bot's call passes the app's own limits, reverts, and the sponsor pays the gas. <span className="mr-mark">Merit moves the check into willPay.</span></p>
+          <p className="mr-sub">A sponsor approved a call, the call reverted, and the sponsor still paid. <span className="mr-mark">Merit never approves more gas than has been paid in for that user.</span></p>
           <div className="mr-doors">
-            <a className="mr-btn" href="#fix">See the fix</a>
+            <a className="mr-btn" href="#idea">See the idea</a>
             <a className="mr-btn mr-btn--ghost" href="#check">Check an address</a>
           </div>
         </div>
-        {cold ? <ColdReceipt r={cold} /> : <Notice>Evidence pending. The cold-open transaction was not in the evidence files at build time, so no receipt is printed.</Notice>}
+        {cold ? <ColdReceipt r={cold} /> : <Notice>Evidence pending. The transaction was not in the evidence files at build time, so no receipt is printed.</Notice>}
       </div>
     </header>
   );

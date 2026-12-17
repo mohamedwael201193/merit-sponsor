@@ -80,3 +80,71 @@ export function extractEvidenceRefs(doc: unknown, file: string): EvidenceRef[] {
   walk(doc, null, null, null);
   return [...out.values()];
 }
+
+/** What one file under evidence/merit/ turned out to hold. */
+export interface MeritFile {
+  file: string;
+  /** True only when the file says it was run live and lists transactions. */
+  live: boolean;
+  /** Plain reason the file shows no chain evidence, or null. */
+  why: string | null;
+  refs: EvidenceRef[];
+}
+
+const CLASS_EXPECT: Record<string, EvidenceRef['expect']> = {
+  SPONSORED_SUCCESS: 'sponsored',
+  SPONSORED_REVERT: 'sponsored',
+  DECLINED_SENDER_PAID: 'declined',
+};
+
+/**
+ * Tolerant reader for the Merit client's evidence files (schema merit-evidence/1, but unknown shapes are
+ * accepted). A file counts as chain evidence only if it does not say `live: false` and holds transaction
+ * hashes. Hashes come from `txs[]` entries (`hash`, `txHash`, or a bare string); per-transaction fields
+ * (type, payer, sender, classification) are read from the entry itself or from its `claims` object, and the
+ * payer falls back to the file's `sponsor`. Anything else is reported as "not run live", never guessed.
+ */
+export function parseMeritEvidence(doc: unknown, file: string): MeritFile {
+  const none = (why: string): MeritFile => ({ file, live: false, why, refs: [] });
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return none('not a JSON object');
+  const d = doc as Record<string, unknown>;
+  if (d.live === false || (typeof d.mode === 'string' && d.mode.toLowerCase() !== 'live')) {
+    return none(`not run live${typeof d.mode === 'string' ? ` (mode ${d.mode})` : ''}`);
+  }
+  const sponsor = addr(d.sponsor);
+  const refs: EvidenceRef[] = [];
+  const seen = new Set<string>();
+  const push = (hash: string, e: Record<string, unknown>, i: number) => {
+    const k = hash.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    const c = e.claims && typeof e.claims === 'object' ? (e.claims as Record<string, unknown>) : {};
+    const get = (key: string) => e[key] ?? c[key];
+    const cls = str(get('classification'));
+    refs.push({
+      hash,
+      file,
+      label: [e.role, e.label, e.name, e.step].find((x) => typeof x === 'string') as string | undefined ?? `${file.replace(/\.json$/, '')} #${i + 1}`,
+      expect: (cls && CLASS_EXPECT[cls]) || normExpect(get('expect') ?? cls),
+      expectType: str(get('type')),
+      payer: addr(get('payer')) ?? sponsor,
+      sender: addr(get('sender')) ?? addr(get('from')),
+      classification: cls,
+      block: str(get('blockNumber')),
+    });
+  };
+  const list = Array.isArray(d.txs) ? d.txs : Array.isArray(d.transactions) ? d.transactions : [];
+  list.forEach((t, i) => {
+    if (typeof t === 'string' && HASH.test(t)) push(t, {}, i);
+    else if (t && typeof t === 'object') {
+      const e = t as Record<string, unknown>;
+      const h = [e.hash, e.txHash, e.transactionHash].find((x) => typeof x === 'string' && HASH.test(x)) as string | undefined;
+      if (h) push(h, e, i);
+    }
+  });
+  if (refs.length === 0) {
+    // Unknown layout: fall back to the generic hash finder, still only for files that do not say they are not live.
+    for (const r of extractEvidenceRefs(doc, file)) refs.push({ ...r, payer: r.payer ?? sponsor });
+  }
+  return refs.length ? { file, live: true, why: null, refs } : none('lists no transactions');
+}
