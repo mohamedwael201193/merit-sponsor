@@ -1,0 +1,212 @@
+{
+  "schema": "merit-evidence/1",
+  "kata": 9,
+  "slug": "second-app-no-registration",
+  "title": "Second app: a Guestbook deployed by C, never registered with the sponsor, gives its own signer credit; MeritPass credit does not work there",
+  "mode": "live",
+  "live": true,
+  "status": "PASS",
+  "note": "LIVE on Pharos Atlantic (688689): type 0x53 transactions through guardedSend. Re-verify keylessly with `npm run verify`.",
+  "chainId": 688689,
+  "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+  "app": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+  "rpc": "https://atlantic.dplabs-internal.com",
+  "createdAt": "2026-12-17T05:10:48.990Z",
+  "checks": [
+    {
+      "id": "9.pass-credit",
+      "desc": "C holds credit in MeritPass",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "9.before.reason",
+      "desc": "preview of the exact signed fields declines with NOT_ENOUGH_CREDIT",
+      "expected": "NOT_ENOUGH_CREDIT",
+      "actual": "NOT_ENOUGH_CREDIT",
+      "pass": true
+    },
+    {
+      "id": "9.before.not-approved",
+      "desc": "the call is not approved",
+      "expected": false,
+      "actual": false,
+      "pass": true
+    },
+    {
+      "id": "9.before.class",
+      "desc": "receipt, fee and balance say: declined, sender paid",
+      "expected": "DECLINED_SENDER_PAID",
+      "actual": "DECLINED_SENDER_PAID",
+      "pass": true
+    },
+    {
+      "id": "9.credit",
+      "desc": "signing gave C half the fee as credit in the Guestbook",
+      "expected": "1000000000000000",
+      "actual": "1000000000000000",
+      "pass": true
+    },
+    {
+      "id": "9.edit.approved",
+      "desc": "the call is approved",
+      "expected": true,
+      "actual": true,
+      "pass": true
+    },
+    {
+      "id": "9.edit.class",
+      "desc": "approved, payer paid, sender paid nothing",
+      "expected": "SPONSORED_SUCCESS",
+      "actual": "SPONSORED_SUCCESS",
+      "pass": true
+    },
+    {
+      "id": "9.edit.sender-delta",
+      "desc": "sender balance changed by exactly 0",
+      "expected": "0",
+      "actual": "0",
+      "pass": true
+    },
+    {
+      "id": "9.edit.credit-drop",
+      "desc": "Guestbook credit fell by exactly the reservation",
+      "expected": "160000000000000",
+      "actual": "160000000000000",
+      "pass": true
+    }
+  ],
+  "txs": [
+    {
+      "role": "c-guestbook-before-paying",
+      "hash": "0x72422470743f56d47f93e57ad5d6901c048b104e12256c506db3a11e34e3a14c",
+      "context": false,
+      "previewReason": "NOT_ENOUGH_CREDIT",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 0,
+        "blockNumber": "34834411",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "80000",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "25835",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "25835000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "19352634000000000",
+        "senderBalanceAfter": "19326799000000000",
+        "senderDeltaWei": "-25835000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "0",
+        "creditAfter": "0",
+        "creditDeltaWei": "0",
+        "otherApps": {
+          "0x8f08264BdF9A999fC60424A2560D4d7192d64B55": {
+            "creditBefore": "677528000000000",
+            "creditAfter": "677528000000000"
+          }
+        },
+        "events": [],
+        "classification": "DECLINED_SENDER_PAID"
+      }
+    },
+    {
+      "role": "c-signs-guestbook",
+      "hash": "0xa6e98795b6a2cce24b704c9fe7204cfc5af7ca13fb6ea317aa76bb319dd968f0",
+      "context": true,
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x2",
+        "status": 1,
+        "blockNumber": "34834420",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+        "payer": null,
+        "gasLimit": "174114",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "105904",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "105904000000000",
+        "valueWei": "2000000000000000",
+        "senderBalanceBefore": "19326799000000000",
+        "senderBalanceAfter": "17220895000000000",
+        "senderDeltaWei": "-2105904000000000",
+        "sponsoredReserveWei": null,
+        "sponsoredCreditAfter": null,
+        "creditBefore": "0",
+        "creditAfter": "1000000000000000",
+        "creditDeltaWei": "1000000000000000",
+        "otherApps": {},
+        "events": [
+          {
+            "name": "Cashback",
+            "args": {
+              "app": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+              "user": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+              "amount": "1000000000000000",
+              "credit": "1000000000000000"
+            }
+          }
+        ],
+        "classification": "NOT_SPONSORED"
+      }
+    },
+    {
+      "role": "c-edits-guestbook",
+      "hash": "0x93251f748916cb3b62f0fae4c57871fe2003e733f00f34443f12a7628d76ea07",
+      "context": false,
+      "previewReason": "OK",
+      "claims": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "type": "0x53",
+        "status": 1,
+        "blockNumber": "34834428",
+        "sender": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+        "to": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+        "payer": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "gasLimit": "80000",
+        "maxFeePerGas": "2000000000",
+        "gasUsed": "42520",
+        "effectiveGasPrice": "1000000000",
+        "feeWei": "42520000000000",
+        "valueWei": "0",
+        "senderBalanceBefore": "17220895000000000",
+        "senderBalanceAfter": "17220895000000000",
+        "senderDeltaWei": "0",
+        "sponsoredReserveWei": "160000000000000",
+        "sponsoredCreditAfter": "840000000000000",
+        "creditBefore": "1000000000000000",
+        "creditAfter": "840000000000000",
+        "creditDeltaWei": "-160000000000000",
+        "otherApps": {
+          "0x8f08264BdF9A999fC60424A2560D4d7192d64B55": {
+            "creditBefore": "677528000000000",
+            "creditAfter": "677528000000000"
+          }
+        },
+        "events": [
+          {
+            "name": "Sponsored",
+            "args": {
+              "app": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+              "user": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+              "nonce": "12",
+              "reserved": "160000000000000",
+              "credit": "840000000000000"
+            }
+          }
+        ],
+        "classification": "SPONSORED_SUCCESS"
+      }
+    }
+  ],
+  "notRunLive": [],
+  "observed": {
+    "sponsored": 1
+  }
+}

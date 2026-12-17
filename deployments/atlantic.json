@@ -28,6 +28,19 @@
         "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
         "fee": "2000000000000000"
       }
+    },
+    "Guestbook": {
+      "address": "0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+      "deployer": "0xA4A5a089cC9992694C6f635762fCa79243F7F29F",
+      "deployTx": "0xe52d232ba5a76ce5d6f958a6ccc2e5bb40699e766abe65b53c0564b7b3f2da7c",
+      "block": 34834397,
+      "gasUsed": "520393",
+      "effectiveGasPrice": "1000000000",
+      "explorer": "https://atlantic.pharosscan.xyz/address/0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b",
+      "constructorArgs": {
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "fee": "2000000000000000"
+      }
     }
   },
   "compiler": {

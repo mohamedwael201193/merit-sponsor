@@ -48,7 +48,7 @@ const PLAIN: Record<string, string> = {
   adirectwillpaystep: 'Wallet A calls willPay directly, self-paid',
   cdeclined: 'C has never paid and calls use(1)',
   abuysforc: 'A buys a pass for C',
-  csponsored: 'C makes the same call again',
+  csponsored: 'C calls use(1) again',
   ccreditplusonegas: 'C reserves one unit of gas too many',
   clargestfit: 'C reserves the most its credit allows',
   abuysforcagain: 'A buys a second pass for C',
@@ -59,6 +59,9 @@ const PLAIN: Record<string, string> = {
   cparallel: 'C calls at the same time as A',
   aparallel: 'A calls at the same time as C',
   bbuys: 'B buys a pass',
+  cguestbookbeforepaying: 'C calls a second app before paying there',
+  csignsguestbook: 'C pays to sign the second app',
+  ceditsguestbook: 'C edits its note in the second app',
   bcontrol: 'B makes one clean call',
 };
 const prettyLabel = (r: EvidenceRef) => {
@@ -134,7 +137,7 @@ export function EvidenceGroups({ baseline, meritFiles, merit }: { baseline: Evid
         {meritRefs.length > 0 ? (
           <>
             <p className="mr-lead">
-              Run on 17 December 2026 with three wallets that all belong to the author: 11 calls sponsored, 5 declined. Users paid in 0.004 PROS and the sponsor paid 0.000492418 PROS of gas. Your browser re-checks each transaction now.
+              Run on 17 December 2026 with three wallets that all belong to the author: 12 calls sponsored, 6 declined. Apps forwarded 0.005 PROS of customer payments as credit, and approvals used 0.002612878 PROS of it. Your browser re-checks each transaction now.
             </p>
             <Group refs={meritRefs} merit={merit} baseline={false} />
           </>

@@ -4,6 +4,7 @@ Merit, Track 1: Custom willPay Policy Contract. Pharos Atlantic testnet, chain 6
 
 - MeritSponsor: `0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0`
 - MeritPass (demo app): `0x8f08264BdF9A999fC60424A2560D4d7192d64B55`
+- Guestbook (second app, deployed by C, never registered): `0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b`
 - Wallets: A `0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9`, B `0x64BEB7681375973d67914B7c157Ff52DA37e4da4` (control only), C `0xA4A5a089cC9992694C6f635762fCa79243F7F29F`
 
 ## Boundaries and control
@@ -14,7 +15,7 @@ Amounts are in PROS. "Credit" is the sender's credit for the app being called, r
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | C has never paid and calls `use(1)` | 0x53 | 0x0 | Declined | Sender | 0.000025495 | -0.000025495 | 0.0 → 0.0 | 34832883 → 34832884 | [0x4379f6…422e](https://atlantic.pharosscan.xyz/tx/0x4379f6708f4deb13601855dd6b0a97d46d6c91ea55447526923c9ae66f48422e) |
 | 1 | A buys a pass for C (self-paid) | 0x2 | 0x1 | Not sponsored | Sender | 0.000082989 | -0.002082989 | - | 34832890 → 34832891 | [0xf8652d…3853](https://atlantic.pharosscan.xyz/tx/0xf8652d0074686b013239df0550b3134152c1e6657d3518cf6fd8355a505a3853) |
-| 1 | C makes the same call again | 0x53 | 0x1 | Approved, ran | Merit | 0.000058491 | 0.0 | 0.001 → 0.000829594 | 34832901 → 34832902 | [0xb1d971…6963](https://atlantic.pharosscan.xyz/tx/0xb1d97145e626822ad6a28fb02be0f252245fe8ef024385b04b2b1d476ea16963) |
+| 1 | C calls `use(1)` again | 0x53 | 0x1 | Approved, ran | Merit | 0.000058491 | 0.0 | 0.001 → 0.000829594 | 34832901 → 34832902 | [0xb1d971…6963](https://atlantic.pharosscan.xyz/tx/0xb1d97145e626822ad6a28fb02be0f252245fe8ef024385b04b2b1d476ea16963) |
 | 2 | C reserves one unit of gas more than its credit covers | 0x53 | 0x0 | Declined | Sender | 0.000025495 | -0.000025495 | 0.000829594 → 0.000829594 | 34832912 → 34832913 | [0xb70c1b…c796](https://atlantic.pharosscan.xyz/tx/0xb70c1b263e0ec01b0225158c20eb3bd31ea9af9acdddadc44528435eaf7ac796) |
 | 2 | C reserves the most gas its credit covers | 0x53 | 0x1 | Approved, ran | Merit | 0.000036591 | 0.0 | 0.000829594 → 0.0 | 34832921 → 34832922 | [0x36f089…3821](https://atlantic.pharosscan.xyz/tx/0x36f0891a674dbcac9c8f8ed95e51004ea567d6ee29730bce25570cf4f65c3821) |
 | 3 | A buys a second pass for C (self-paid) | 0x2 | 0x1 | Not sponsored | Sender | 0.000065889 | -0.002065889 | - | 34832930 → 34832931 | [0x507fbe…ddad](https://atlantic.pharosscan.xyz/tx/0x507fbe7236610bbefb71232268faaf07fd329ca16c4efa5a3b60eebe813eddad) |
@@ -32,8 +33,11 @@ Amounts are in PROS. "Credit" is the sender's credit for the app being called, r
 | 8 | A's call 5 from one purchase | 0x53 | 0x1 | Approved, ran | Merit | 0.000041391 | 0.0 | 0.00036 → 0.0002 | 34833060 → 34833061 | [0x8bebc6…ba65](https://atlantic.pharosscan.xyz/tx/0x8bebc6bb342eb3c22fa542729eb99eed840d12c880e9b86aadeb9a717f72ba65) |
 | 8 | A's call 6 from one purchase | 0x53 | 0x1 | Approved, ran | Merit | 0.000041391 | 0.0 | 0.0002 → 0.00004 | 34833071 → 34833072 | [0x494d92…8169](https://atlantic.pharosscan.xyz/tx/0x494d927b387f343abfb325b98c3acd4ac967d648e3d05f8bcdfb52c4d5338169) |
 | 8 | A's call 7 from one purchase | 0x53 | 0x0 | Declined | Sender | 0.000025495 | -0.000025495 | 0.00004 → 0.00004 | 34833085 → 34833086 | [0x4249cf…386c](https://atlantic.pharosscan.xyz/tx/0x4249cf945e9e51aed4ea1739d2ab517c1aa30a8f49e0c9eb687b5f53fde5386c) |
+| 9 | C calls `edit` on the guestbook before paying there; its MeritPass credit does not count | 0x53 | 0x0 | Declined | Sender | 0.000025835 | -0.000025835 | 0.0 → 0.0 | 34834410 → 34834411 | [0x724224…a14c](https://atlantic.pharosscan.xyz/tx/0x72422470743f56d47f93e57ad5d6901c048b104e12256c506db3a11e34e3a14c) |
+| 9 | C pays to sign the guestbook (self-paid) | 0x2 | 0x1 | Not sponsored | Sender | 0.000105904 | -0.002105904 | - | 34834419 → 34834420 | [0xa6e987…68f0](https://atlantic.pharosscan.xyz/tx/0xa6e98795b6a2cce24b704c9fe7204cfc5af7ca13fb6ea317aa76bb319dd968f0) |
+| 9 | C edits its note in the guestbook | 0x53 | 0x1 | Approved, ran | Merit | 0.00004252 | 0.0 | 0.001 → 0.00084 | 34834427 → 34834428 | [0x93251f…ea07](https://atlantic.pharosscan.xyz/tx/0x93251f748916cb3b62f0fae4c57871fe2003e733f00f34443f12a7628d76ea07) |
 
-**Totals:** 11 sponsored, 5 declined. Paid in 0.004 PROS; approved reservations 0.002452878 PROS; gas the sponsor paid 0.000492418 PROS.
+**Totals:** 12 sponsored, 6 declined. Apps forwarded 0.005 PROS as credit; approved reservations 0.002612878 PROS; gas the sponsor paid 0.000534938 PROS.
 
 ## Check it without a key
 
@@ -42,7 +46,7 @@ npm ci
 npm run verify
 ```
 
-This fetches every transaction again and recomputes the payer, the fee, the sender's balance change and the credit at both blocks. It exits with an error if any recorded value differs.
+This fetches every transaction again and recomputes the payer, the fee, the sender's balance change and the credit at both blocks. It exits with an error if any recorded transaction value (the `claims` in each file) differs from the chain.
 
 Policy tests: `forge test`.
 

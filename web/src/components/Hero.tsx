@@ -25,7 +25,7 @@ function HeroReceipt({ r }: { r: EvidenceRef }) {
         onRetry={() => q.refetch()}
       />
       <p style={{ marginTop: 28, maxWidth: '40ch', fontSize: 16, color: 'var(--mr-muted)' }}>
-        A real testnet transaction, read from the public RPC just now. C made the <a href={txUrl(DECLINED_TX)} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>same call earlier</a>, before anyone had paid for it, and was declined.</p>
+        A real testnet transaction, read from the public RPC just now. C called the <a href={txUrl(DECLINED_TX)} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>same function earlier</a>, before anyone had paid for it, and was declined.</p>
     </div>
   );
 }

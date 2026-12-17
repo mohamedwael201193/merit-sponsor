@@ -11,7 +11,7 @@ const TX = 'https://atlantic.pharosscan.xyz/tx/';
 const WHAT = {
   'c-declined': 'C has never paid and calls `use(1)`',
   'a-buys-for-c': 'A buys a pass for C (self-paid)',
-  'c-sponsored': 'C makes the same call again',
+  'c-sponsored': 'C calls `use(1)` again',
   'c-credit-plus-one-gas': 'C reserves one unit of gas more than its credit covers',
   'c-largest-fit': 'C reserves the most gas its credit covers',
   'a-buys-for-c-again': 'A buys a second pass for C (self-paid)',
@@ -21,6 +21,9 @@ const WHAT = {
   'a-buys-for-self': 'A buys a pass (self-paid)',
   'c-parallel': 'C, sent in the same batch as A',
   'a-parallel': "A, sent in the same batch as C (A's call 1 from one purchase)",
+  'c-guestbook-before-paying': 'C calls `edit` on the guestbook before paying there; its MeritPass credit does not count',
+  'c-signs-guestbook': 'C pays to sign the guestbook (self-paid)',
+  'c-edits-guestbook': 'C edits its note in the guestbook',
   'b-buys': 'B buys a pass (self-paid)',
   'b-control': '**Control:** B makes one clean call',
 };
@@ -53,6 +56,7 @@ Merit, Track 1: Custom willPay Policy Contract. Pharos Atlantic testnet, chain 6
 
 - MeritSponsor: \`${d.contracts.MeritSponsor.address}\`
 - MeritPass (demo app): \`${d.contracts.MeritPass.address}\`
+- Guestbook (second app, deployed by C, never registered): \`${d.contracts.Guestbook.address}\`
 - Wallets: A \`0xaD0BDb1B2bf010593eFd064b3530Ff09571a5cD9\`, B \`0x64BEB7681375973d67914B7c157Ff52DA37e4da4\` (control only), C \`0xA4A5a089cC9992694C6f635762fCa79243F7F29F\`
 
 ## Boundaries and control
@@ -63,7 +67,7 @@ Amounts are in PROS. "Credit" is the sender's credit for the app being called, r
 |---|---|---|---|---|---|---|---|---|---|---|
 ${rows.join('\n')}
 
-**Totals:** ${sponsored} sponsored, ${declined} declined. Paid in ${pros(paidIn)} PROS; approved reservations ${pros(approved)} PROS; gas the sponsor paid ${pros(gasPaid)} PROS.
+**Totals:** ${sponsored} sponsored, ${declined} declined. Apps forwarded ${pros(paidIn)} PROS as credit; approved reservations ${pros(approved)} PROS; gas the sponsor paid ${pros(gasPaid)} PROS.
 
 ## Check it without a key
 
@@ -72,7 +76,7 @@ npm ci
 npm run verify
 \`\`\`
 
-This fetches every transaction again and recomputes the payer, the fee, the sender's balance change and the credit at both blocks. It exits with an error if any recorded value differs.
+This fetches every transaction again and recomputes the payer, the fee, the sender's balance change and the credit at both blocks. It exits with an error if any recorded transaction value (the \`claims\` in each file) differs from the chain.
 
 Policy tests: \`forge test\`.
 

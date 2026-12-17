@@ -60,7 +60,7 @@ jobs:
 
   live-verify:
     # Reads the public Pharos Atlantic RPC. An RPC outage must not turn the build red, so this job may fail.
-    name: Live RPC verify of kit evidence (allowed to fail, informational)
+    name: Live RPC check of all evidence (an RPC outage does not fail the build)
     runs-on: ubuntu-24.04
     continue-on-error: true
     timeout-minutes: 10

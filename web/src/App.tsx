@@ -21,14 +21,18 @@ const LIMITS: Array<[string, string]> = [
   ['A reverting call still costs credit', 'If an approved call reverts, the sponsor pays the gas, from money already paid in for that user. The user’s credit is still spent.'],
   ['The first payment is not sponsored', 'Unless someone else pays for the user, as buyFor(user) does in MeritPass.'],
   ['Cashback must be locked', 'Cashback sits in the contract until someone calls lockPending(). Anyone can. Until then, sponsored calls draw on the collateral.'],
-  ['A vault exit ends sponsorship for everyone', `It stops the sponsor for every user, including users with credit left. It takes a public announcement, a three-day wait, and the registry’s own delay. The money can only go to ${EXIT_RECIPIENT}, the challenge’s Event Treasury, fixed at deployment. While an exit is announced, cashback reverts, so an app that calls it directly cannot sell.`],
-  ['Who holds power', 'The deployer and that address can run the exit and have no other power. Nobody can pause the sponsor, change the cap, or edit credit.'],
+  ['Two addresses can close the sponsor', 'One announceExit() from the deployer or the challenge’s Event Treasury stops all new cashback at once, with no time limit. Existing credit keeps working until the withdrawal is requested, at least three days later. After that, unused credit has no money behind it. An app that calls cashback without try/catch, as MeritPass does, cannot sell during that time.'],
+  ['What they cannot do', `They cannot change the cap, edit credit, or block one user or app. The vault can only be paid to ${EXIT_RECIPIENT}, the challenge’s Event Treasury, fixed at deployment.`],
   ['Not audited', 'Testnet only.'],
 ];
 
 const REPRO = `git clone ${REPO} && cd merit-sponsor
 forge test                # policy tests, no external libraries
-npm ci && npm run verify  # re-checks the on-chain evidence from the public RPC, no key needed`;
+npm ci && npm run verify  # re-checks the on-chain evidence from the public RPC, no key needed
+
+# with your own testnet wallet (about 0.003 PROS)
+export MERIT_TRY_KEY=0x...
+npm run try -- --broadcast  # declined call, purchase, then the call paid by Merit`;
 
 function Nav() {
   const [open, setOpen] = useState(false);

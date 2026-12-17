@@ -25,7 +25,7 @@ export async function runTry({ rpc, cfg, wallet, broadcast = false, log = consol
   log(`wallet  ${you}\nbalance ${pros(balance)}\ncredit  ${pros(credit)} in MeritPass; one call reserves ${pros(reserve)}\n`);
   const fresh = credit < reserve;
   log(fresh
-    ? `Plan:\n  1. use(1) with Merit as payer. You have no credit for it, so it should be declined and you pay its gas.\n  2. Buy a pass for ${pros(fee)} and pay the gas yourself. Half becomes your gas credit.\n  3. The same use(1). Merit should pay and your balance should not change.`
+    ? `Plan:\n  1. use(1) with Merit as payer. You do not have enough credit, so it should be declined and you pay its gas.\n  2. Buy a pass for ${pros(fee)} and pay the gas yourself. Half becomes your gas credit.\n  3. The same use(1). Merit should pay and your balance should not change.`
     : 'Plan: you already have credit, so one use(1). Merit should pay and your balance should not change.');
   if (broadcast !== true) { log('\nDry run. Nothing was sent. Add --broadcast to run it.'); return 0; }
   if (fresh && balance < need) { log(`\nThis wallet needs about ${pros(need)}. Nothing was sent.`); return 5; }
