@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ethers } from 'ethers';
 import { sponsorIface } from './abi.mjs';
-import { REASONS, SOURCES } from './constants.mjs';
+import { REASONS } from './constants.mjs';
 import { q, nodeMessage } from './rpc.mjs';
 
 /**
@@ -23,36 +23,20 @@ export function buildContext({ chainId, sender, nonce, gasLimit, maxFeePerGas, m
 
 /**
  * preview(ctx, { rpc, sponsor, blockTag? })
- * Calls MeritSponsor.checkPayment via eth_call (from = ctx.sender) and decodes the verdict.
- * Returns { ok, reason, reasonName, reserve, source: 'credit'|'firstTry'|'none', outcomeClass }.
- * A preview is never evidence: outcomeClass is always PREVIEW_ONLY. If the call itself fails,
- * ok is false and reasonName is PREVIEW_ERROR.
+ * Calls MeritSponsor.checkPayment via eth_call and decodes the verdict.
+ * Returns { ok, reason, reasonName, reserve, outcomeClass }. A preview is never evidence: outcomeClass is
+ * always PREVIEW_ONLY. If the call itself fails, ok is false and reasonName is PREVIEW_ERROR.
  */
 export async function preview(ctx, { rpc, sponsor, blockTag = 'latest' }) {
   if (!sponsor) throw new Error('preview: sponsor address is required');
   const data = sponsorIface.encodeFunctionData('checkPayment', [ctx]);
+  const fail = (error) => ({ ok: false, reason: -1, reasonName: 'PREVIEW_ERROR', reserve: 0n, outcomeClass: 'PREVIEW_ONLY', error });
   let raw;
-  try {
-    raw = await rpc.send('eth_call', [{ from: ctx.sender, to: sponsor, data }, blockTag]);
-  } catch (err) {
-    return { ok: false, reason: -1, reasonName: 'PREVIEW_ERROR', reserve: 0n, source: 'none', outcomeClass: 'PREVIEW_ONLY', error: nodeMessage(err) };
-  }
-  let ok, reason, reserve, source;
-  try {
-    [ok, reason, reserve, source] = sponsorIface.decodeFunctionResult('checkPayment', raw);
-  } catch (err) {
-    return { ok: false, reason: -1, reasonName: 'PREVIEW_ERROR', reserve: 0n, source: 'none', outcomeClass: 'PREVIEW_ONLY', error: `undecodable return ${String(raw).slice(0, 66)}` };
-  }
+  try { raw = await rpc.send('eth_call', [{ from: ctx.sender, to: sponsor, data }, blockTag]); } catch (err) { return fail(nodeMessage(err)); }
+  let ok, reason, reserve;
+  try { [ok, reason, reserve] = sponsorIface.decodeFunctionResult('checkPayment', raw); } catch { return fail(`undecodable return ${String(raw).slice(0, 66)}`); }
   const code = Number(reason);
-  const src = Number(source);
-  return {
-    ok: Boolean(ok),
-    reason: code,
-    reasonName: REASONS[code] ?? `UNKNOWN_${code}`,
-    reserve: BigInt(reserve),
-    source: SOURCES[src] ?? `unknown_${src}`,
-    outcomeClass: 'PREVIEW_ONLY',
-  };
+  return { ok: Boolean(ok), reason: code, reasonName: REASONS[code] ?? `UNKNOWN_${code}`, reserve: BigInt(reserve), outcomeClass: 'PREVIEW_ONLY' };
 }
 
 export { q };

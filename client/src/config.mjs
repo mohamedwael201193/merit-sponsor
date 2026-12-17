@@ -34,6 +34,12 @@ export function readDeployments(file = DEFAULT_DEPLOYMENTS) {
   };
 }
 
+/** The kit's ReferenceApp, used as the 'different target' in the isolation kata. Read from the committed kit evidence. */
+function kitTarget(env) {
+  if (env.MERIT_OTHER_TARGET) return ethers.getAddress(env.MERIT_OTHER_TARGET);
+  try { return ethers.getAddress(JSON.parse(readFileSync(path.join(env.MERIT_KIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'kit'), 'challenge-01-isolation.json'), 'utf8')).target); } catch { return null; }
+}
+
 /** Sponsor/app/RPC from env overrides, else the committed deployments/atlantic.json. No keys, no env vars required. */
 export function loadConfig(env = process.env) {
   const depFile = env.MERIT_DEPLOYMENTS || DEFAULT_DEPLOYMENTS;
@@ -47,8 +53,9 @@ export function loadConfig(env = process.env) {
     params: dep.params ?? null,
     deploymentsFile: dep.file ?? null,
     tenantApp2: pick(env.MERIT_APP2),
-    evidenceDir: env.MERIT_EVIDENCE_DIR || path.join(CLIENT_ROOT, 'evidence'),
+    meritEvidenceDir: env.MERIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'merit'),
     kitEvidenceDir: env.MERIT_KIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'kit'),
+    otherTarget: kitTarget(env),
     localOutDir: env.MERIT_LOCAL_OUT_DIR || path.join(CLIENT_ROOT, 'evidence-local'),
   };
 }

@@ -13,8 +13,8 @@ export function describePayer(i, sponsor) {
   if (i.evidence) return `${who}. The receipt, the fee (gasUsed x effectiveGasPrice) and the sender balance delta prove who paid for this transaction under MeritSponsor.`;
   if (i.classification === 'NOT_SPONSORED') return `${who}. A type ${i.type} transaction: the sender paid ${i.feeWei} wei itself. It proves a self-paid fee, nothing about any sponsor.`;
   if (i.classification === 'OTHER_PAYER') {
-    const paid = i.senderDeltaWei === 0n ? 'the sender paid nothing' : `the sender balance moved by ${i.senderDeltaWei}`;
-    return `${who}. The receipt proves that sponsor's policy and fee attribution for this tx (${paid}; fee ${i.feeWei} wei charged to the payer), and is valid evidence for that sponsor only. It proves nothing about MeritSponsor, so it is not Merit evidence.`;
+    const paid = i.senderDeltaWei === 0n ? `the sender paid nothing and the payer paid the ${i.feeWei} wei fee` : i.senderDeltaWei === -i.feeWei ? `the payer declined and the sender paid the ${i.feeWei} wei fee` : `the sender balance moved by ${i.senderDeltaWei}`;
+    return `${who}. The receipt proves that sponsor's decision and who paid for this tx (${paid}), and is valid evidence for that sponsor only. It proves nothing about MeritSponsor, so it is not Merit evidence.`;
   }
   return `${who}. Not evidence: ${(i.reasons ?? []).join('; ') || i.classification}.`;
 }

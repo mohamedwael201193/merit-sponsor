@@ -17,12 +17,12 @@ export function assertNoSecrets(text, secrets = []) {
   }
 }
 
-export async function writeEvidence(dir, filename, doc, secrets = []) {
+export async function writeEvidence(dir, filename, doc, secrets = [], { overwrite = true } = {}) {
   const text = `${JSON.stringify({ schema: EVIDENCE_SCHEMA, ...doc }, (_, x) => (typeof x === 'bigint' ? x.toString() : x), 2)}\n`;
   assertNoSecrets(text, secrets);
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, filename);
-  await writeFile(file, text);
+  await writeFile(file, text, { flag: overwrite ? 'w' : 'wx' }); // live evidence is written with overwrite:false
   return file;
 }
 
@@ -39,41 +39,57 @@ function diff(claimed, fresh, prefix = '') {
   return out;
 }
 
+const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+
 /**
- * verifyEvidence(dir, { rpc })  -- KEYLESS: only read RPC methods are used, no wallet is loaded.
- * For every hash in dir/*.json (top level) re-fetches it and re-checks every claimed number.
- * Files that are not live (dry-run / local-anvil) are reported SKIP: they contain no chain evidence.
- * Returns { rows, ok, pass, fail, skip }.
+ * verifyEvidence(dir, { rpc, sponsor, app }) -- KEYLESS: only read RPC methods are used, no wallet is loaded.
+ *
+ * `sponsor` (and `app`) are the pinned addresses from deployments/atlantic.json. A file is never trusted to name its own
+ * sponsor: a file whose sponsor differs from the pin is FAIL. For every hash the transaction is fetched again and the
+ * decision is re-derived from chain data (type, payer, status, gasUsed x effectiveGasPrice, sender balance at block-1 and
+ * block, the Sponsored event, credit at block-1 and block). Every claim key the verifier derives must be present in the file
+ * and equal; anything missing is FAIL, never skipped. Only a self-paid (non-0x53) transaction may be marked `context`.
+ * Files that are not live are FAIL here: this folder holds live evidence only.
  */
-export async function verifyEvidence(dir, { rpc }) {
-  const names = (await readdir(dir)).filter((n) => n.endsWith('.json')).sort();
+export async function verifyEvidence(dir, { rpc, sponsor, app }) {
+  if (!sponsor) throw new Error('verifyEvidence: the pinned sponsor address is required');
+  const pinned = sponsor.toLowerCase();
+  let names = [];
+  try { names = (await readdir(dir)).filter((n) => n.endsWith('.json')).sort(); } catch { /* no folder yet: nothing to verify */ }
   const rows = [];
   const chainId = BigInt(await rpc.send('eth_chainId', []));
+  const seen = new Map();
+  const fail = (name, detail, extra = {}) => rows.push({ file: name, role: '-', hash: '-', result: 'FAIL', detail, ...extra });
   for (const name of names) {
     let doc;
-    try { doc = JSON.parse(await readFile(path.join(dir, name), 'utf8')); } catch (e) {
-      rows.push({ file: name, role: '-', hash: '-', result: 'FAIL', detail: `unreadable JSON: ${e.message}` }); continue;
-    }
-    if (doc.schema !== EVIDENCE_SCHEMA) { rows.push({ file: name, role: '-', hash: '-', result: 'FAIL', detail: `unknown schema ${doc.schema}` }); continue; }
-    if (doc.live !== true) {
-      rows.push({ file: name, role: '-', hash: '-', result: 'SKIP', detail: `not run live (mode ${doc.mode}); contains no chain evidence` }); continue;
-    }
-    if (BigInt(doc.chainId ?? 0) !== chainId) {
-      rows.push({ file: name, role: '-', hash: '-', result: 'FAIL', detail: `file chainId ${doc.chainId} != rpc chainId ${chainId}` }); continue;
-    }
-    if (!Array.isArray(doc.txs) || doc.txs.length === 0) {
-      rows.push({ file: name, role: '-', hash: '-', result: 'FAIL', detail: 'live evidence file lists no transactions' }); continue;
-    }
+    try { doc = JSON.parse(await readFile(path.join(dir, name), 'utf8')); } catch (e) { fail(name, `unreadable JSON: ${e.message}`); continue; }
+    if (doc.schema !== EVIDENCE_SCHEMA) { fail(name, `unknown schema ${doc.schema}`); continue; }
+    if (doc.live !== true) { fail(name, `not a live file (mode ${doc.mode}); only live evidence belongs in this folder`); continue; }
+    if (BigInt(doc.chainId ?? 0) !== chainId) { fail(name, `file chainId ${doc.chainId} != rpc chainId ${chainId}`); continue; }
+    if (String(doc.sponsor ?? '').toLowerCase() !== pinned) { fail(name, `file sponsor ${doc.sponsor} is not the pinned MeritSponsor ${sponsor}`); continue; }
+    if (app && String(doc.app ?? '').toLowerCase() !== app.toLowerCase()) { fail(name, `file app ${doc.app} is not the pinned MeritPass ${app}`); continue; }
+    if (!Array.isArray(doc.txs) || doc.txs.length === 0) { fail(name, 'live evidence file lists no transactions'); continue; }
+    const badCheck = (doc.checks ?? []).filter((c) => c.pass !== true || stable(c.expected) !== stable(c.actual));
+    if (!Array.isArray(doc.checks) || doc.checks.length === 0) { fail(name, 'live evidence file has no checks'); continue; }
+    if (badCheck.length) fail(name, `recorded check(s) not satisfied: ${badCheck.map((c) => c.id).join(', ')}`);
     for (const t of doc.txs) {
       const row = { file: name, role: t.role ?? '-', hash: t.hash };
+      if (!HASH_RE.test(String(t.hash))) { rows.push({ ...row, result: 'FAIL', detail: 'not a transaction hash' }); continue; }
+      const key = t.hash.toLowerCase();
+      if (seen.has(key)) { rows.push({ ...row, result: 'FAIL', detail: `hash already used in ${seen.get(key)}` }); continue; }
+      seen.set(key, name);
       try {
-        const fresh = await inspect(t.hash, { rpc, sponsor: doc.sponsor, watchApps: Object.keys(t.claims?.otherApps ?? {}) });
+        const fresh = await inspect(t.hash, { rpc, sponsor, watchApps: Object.keys(t.claims?.otherApps ?? {}) });
         if (!fresh.found) { rows.push({ ...row, result: 'FAIL', detail: 'hash not found on rpc' }); continue; }
-        const mism = diff(t.claims ?? {}, toClaims(fresh));
+        const freshClaims = toClaims(fresh);
         const detail = [];
-        if (!t.context && !EVIDENCE_CLASSES.includes(t.claims?.classification)) detail.push(`claimed class ${t.claims?.classification} is not an evidence class`);
+        if (!t.claims || typeof t.claims !== 'object') detail.push('no claims');
+        const missing = Object.keys(freshClaims).filter((k) => !(k in (t.claims ?? {})));
+        if (missing.length) detail.push(`missing claims: ${missing.join(', ')}`);
+        if (t.context === true) { if (fresh.type === '0x53') detail.push('a sponsored (0x53) transaction cannot be marked context'); }
+        else if (!EVIDENCE_CLASSES.includes(fresh.classification)) detail.push(`chain says ${fresh.classification}, which is not an evidence class`);
         if (BigInt(fresh.feeWei) !== BigInt(fresh.gasUsed) * BigInt(fresh.effectiveGasPrice)) detail.push('fee != gasUsed x effectiveGasPrice');
-        for (const m of mism) detail.push(`${m.key}: claimed ${stable(m.claimed)} fresh ${stable(m.fresh)}`);
+        for (const m of diff(t.claims ?? {}, freshClaims)) detail.push(`${m.key}: claimed ${stable(m.claimed)} fresh ${stable(m.fresh)}`);
         rows.push({ ...row, class: fresh.classification, result: detail.length ? 'FAIL' : 'PASS', detail: detail.join('; ') });
       } catch (e) {
         rows.push({ ...row, result: 'FAIL', detail: `re-fetch error: ${String(e.message).slice(0, 160)}` });
@@ -81,7 +97,7 @@ export async function verifyEvidence(dir, { rpc }) {
     }
   }
   const count = (r) => rows.filter((x) => x.result === r).length;
-  return { rows, ok: count('FAIL') === 0, pass: count('PASS'), fail: count('FAIL'), skip: count('SKIP'), chainId };
+  return { rows, ok: count('FAIL') === 0, pass: count('PASS'), fail: count('FAIL'), skip: 0, files: names.length, chainId };
 }
 
 export function formatTable(rows) {

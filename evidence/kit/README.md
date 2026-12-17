@@ -1,8 +1,33 @@
 # Kit evidence against ChallengeSponsor (Pharos Atlantic, chain 688689)
 
+## Re-check it without any key (do this first)
+
+```
+git clone https://github.com/mohamedwael201193/merit-sponsor && cd merit-sponsor
+npm ci
+npm run verify
+```
+
+This re-reads all 5 transactions below from the public RPC and checks type, status, payer, `gasUsed x effectiveGasPrice`, the sender balance change, the `QuotaReserved` amount, and the sponsor budget (`remainingBudgetWei`) before and after at the stated blocks. It prints a table and exits 1 on any mismatch. If the RPC does not serve history for a field, that field says `not checked`, never `PASS`. The same check runs from `client/` as `node bin/merit.mjs verify`.
+
+These receipts show how the starter kit's ChallengeSponsor behaves. They say nothing about Merit's own sponsor.
+
+## Re-running the kit commands (needs the starter kit and your own wallets)
+
+The `./lab` and `npm run challenge:*` commands below are not in this repository. They belong to the starter kit. To use them:
+
+```
+git clone https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit kit
+cd kit
+git checkout 1f17005
+npm ci
+```
+
+Re-running them also needs your own funded wallets A, B and C on Atlantic (private keys in the kit's `.env`), with a budget granted to A and B by the challenge. The wallets used here are not available to you, and every broadcast spends budget again, so the transactions in this folder cannot be reproduced exactly. Verifying them (above) needs no key.
+
 Baseline: starter kit `main` at `1f17005` (not tag v0.20.0). ChallengeSponsor `0xfa219F1493D5ee63cEbC266327E40F0A299D431B`, ReferenceApp `0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983`. Testnet PROS only. Generated 2026-12-16.
 
-## Commands (run from the kit root, in this order)
+## Commands (run from the kit root, in this order; see the section above)
 ```
 ./lab selfcheck            # offline, passed: true, 256 round-trips
 ./lab preflight            # live read-only

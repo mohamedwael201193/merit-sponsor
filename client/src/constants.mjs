@@ -24,12 +24,7 @@ export const WATER_TXS_PER_BLOCK = 1000n;
 export const WATER_GAS_PER_TX = 20_000_000n;
 
 /** MeritSponsor.Reason enum, in contract order. */
-export const REASONS = [
-  'OK', 'SENDER_MISMATCH', 'PAUSED', 'WRONG_CHAIN', 'NOT_SINGLE_CALL', 'NOT_REGISTERED', 'APP_INACTIVE',
-  'SELECTOR_NOT_ALLOWED', 'VALUE_NOT_ZERO', 'GAS_LIMIT_TOO_HIGH', 'FEE_TOO_HIGH', 'NO_CREDIT',
-  'FIRST_TRY_USED', 'POOL_EMPTY',
-];
-export const SOURCES = ['none', 'credit', 'firstTry'];
+export const REASONS = ['OK', 'WRONG_CHAIN', 'NOT_SINGLE_CALL', 'FEE_TOO_HIGH', 'ZERO_RESERVATION', 'NOT_ENOUGH_CREDIT'];
 
 /** Outcome classes. Only the first three are policy evidence. */
 export const EVIDENCE_CLASSES = ['SPONSORED_SUCCESS', 'SPONSORED_REVERT', 'DECLINED_SENDER_PAID'];
@@ -37,3 +32,7 @@ export const NON_EVIDENCE_CLASSES = [
   'PREVIEW_ONLY', 'REJECTED_BEFORE_INCLUSION', 'INCONCLUSIVE_TIMEOUT',
   'NOT_SPONSORED', 'OTHER_PAYER', 'UNRESOLVED_ATTRIBUTION', 'HISTORY_UNAVAILABLE',
 ];
+
+/** Collateral baseline for the live run: the block in which the Event Treasury locked 45 PROS for MeritSponsor v2. */
+export const BASELINE_BLOCK = 34831542n;
+export const BASELINE_LOCKED_WEI = 45n * 10n ** 18n;

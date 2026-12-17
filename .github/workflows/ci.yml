@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22.12.0"
+  FOUNDRY_VERSION: "v1.8.5"
+
+jobs:
+  contracts:
+    name: Contracts (forge test)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: foundry-rs/foundry-toolchain@v1.4.0
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      - run: forge --version
+      - run: forge build
+      - run: forge test
+
+  client:
+    name: Client tests (offline, no secrets)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: foundry-rs/foundry-toolchain@v1.4.0
+        with:
+          version: ${{ env.FOUNDRY_VERSION }}
+      # the local-anvil kata test needs the compiled artifacts in ./out
+      - run: forge build
+      - run: npm ci
+        working-directory: client
+      - run: npm test
+        working-directory: client
+        timeout-minutes: 15
+
+  web:
+    name: Web build and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm test
+        working-directory: web
+
+  live-verify:
+    # Reads the public Pharos Atlantic RPC. An RPC outage must not turn the build red, so this job may fail.
+    name: Live RPC verify of kit evidence (allowed to fail, informational)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm ci
+      - run: npm run verify

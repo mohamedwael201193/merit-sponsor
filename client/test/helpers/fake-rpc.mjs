@@ -7,8 +7,8 @@ export const APP = ethers.getAddress('0x00000000000000000000000000000000000000b2
 export const GWEI = 1_000_000_000n;
 
 /**
- * opts.check(ctx) -> [ok, reasonCode, reserve, source]
- * opts.views: { userInfo(app,user,block) -> [credit,owed,used], pool(app,block) -> bigint, appInfo(app) }
+ * opts.check(ctx) -> [ok, reasonCode, reserve]
+ * opts.views: { credit(app,user,block) -> bigint | null (null = pruned) }; opts.credit = default credit
  * opts.estimate: bigint | ((params) => bigint | throws)
  */
 export function fakeRpc(opts = {}) {
@@ -16,8 +16,8 @@ export function fakeRpc(opts = {}) {
   const sent = [];
   const o = {
     chainId: 688689n, baseFee: GWEI, gasPrice: 10n * GWEI, estimate: 50_000n,
-    check: () => [true, 0, 100_000n * 2n * GWEI, 1],
-    perTxGasCap: 200_000n, registered: true, pending: 0n, latest: 0n,
+    check: () => [true, 0, 100_000n * 2n * GWEI],
+    credit: 10n ** 16n, pending: 0n, latest: 0n,
     ...opts,
   };
   const rpc = {
@@ -36,6 +36,7 @@ export function fakeRpc(opts = {}) {
           return ethers.toQuantity(e);
         }
         case 'eth_sendRawTransaction':
+          if (o.sendTimeout) { if (o.acceptedOnTimeout) { o.txs = { ...(o.txs ?? {}), [ethers.keccak256(params[0])]: { hash: ethers.keccak256(params[0]) } }; } throw Object.assign(new Error('request timeout'), { code: 'TIMEOUT' }); }
           if (o.sendError) { const err = new Error('could not coalesce error'); err.error = { message: o.sendError }; throw err; }
           sent.push(params[0]); return ethers.keccak256(params[0]);
         case 'eth_getTransactionReceipt': return o.receipts?.[params[0]] ?? null;
@@ -51,19 +52,10 @@ export function fakeRpc(opts = {}) {
               if (o.checkThrows) throw new Error('execution reverted');
               return sponsorIface.encodeFunctionResult('checkPayment', o.check(p.args[0], from));
             }
-            if (p.name === 'appInfo') {
-              const cfg = { admin: ethers.ZeroAddress, perTxGasCap: o.perTxGasCap, registered: o.registered, active: true, perUserCap: 1n, paidSelector: '0x12345678' };
-              return sponsorIface.encodeFunctionResult('appInfo', [cfg, o.pool ?? 0n]);
-            }
-            if (p.name === 'userInfo') {
-              const v = o.views?.userInfo ? o.views.userInfo(p.args[0], p.args[1], params[1]) : [0n, 0n, false];
+            if (p.name === 'creditOf') {
+              const v = o.views?.credit ? o.views.credit(p.args[0], p.args[1], params[1]) : o.credit;
               if (v === null) throw new Error('state pruned');
-              return sponsorIface.encodeFunctionResult('userInfo', v);
-            }
-            if (p.name === 'firstTryPool') {
-              const v = o.views?.pool ? o.views.pool(p.args[0], params[1]) : 0n;
-              if (v === null) throw new Error('state pruned');
-              return sponsorIface.encodeFunctionResult('firstTryPool', [v]);
+              return sponsorIface.encodeFunctionResult('creditOf', [v]);
             }
           }
           // plain simulation of the sized tx

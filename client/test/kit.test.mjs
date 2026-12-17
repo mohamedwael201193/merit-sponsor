@@ -132,5 +132,5 @@ test('inspect label: a ChallengeSponsor-paid tx says who paid and what the recei
   const { describePayer } = await import('../src/explain.mjs');
   const i = { found: true, evidence: false, classification: 'OTHER_PAYER', payer: '0xfa219F1493D5ee63cEbC266327E40F0A299D431B', type: '0x53', feeWei: 5n, senderDeltaWei: 0n, reasons: [] };
   const s = describePayer(i, '0xF7B0E57a2AA071B087F3a16a7D1078F89C7C78d2');
-  assert.match(s, /ChallengeSponsor, not MeritSponsor/); assert.match(s, /proves that sponsor's policy/); assert.match(s, /nothing about MeritSponsor/);
+  assert.match(s, /ChallengeSponsor, not MeritSponsor/); assert.match(s, /proves that sponsor's decision/); assert.match(s, /nothing about MeritSponsor/);
 });

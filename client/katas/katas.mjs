@@ -1,250 +1,189 @@
 // SPDX-License-Identifier: Apache-2.0
-// The six Merit boundary katas. Each is one script run in local / dry-run / live mode (see lib.mjs).
+// The live program: eight katas, run in order. Each kata is one evidence file. Anything unexpected stops the run.
 import { ethers } from 'ethers';
-import { readFileSync, existsSync } from 'node:fs';
-import path from 'node:path';
-import { sponsorIface, passIface } from '../src/abi.mjs';
-import { CLIENT_ROOT } from '../src/config.mjs';
-import { SPONSOR_REGISTRY } from '../src/constants.mjs';
+import { sponsorIface } from '../src/abi.mjs';
 import { calls, FIXED_GAS, FIXED_FEE } from './lib.mjs';
+import { fundingStatus } from './funding.mjs';
+import { BASELINE_BLOCK, BASELINE_LOCKED_WEI } from '../src/constants.mjs';
 
-const revertData = (e) => String(e?.error?.data ?? e?.info?.error?.data ?? e?.data ?? '');
-const NOT_REGISTERED_SEL = sponsorIface.getError('NotRegisteredApp').selector;
-const gasOf = (k, r) => (k.live && r.g ? { gl: r.g.gasLimit, mf: r.g.maxFeePerGas } : { gl: FIXED_GAS, mf: FIXED_FEE });
 
-/* ------------------------------------------------------------------ 1 */
-export const kata1 = {
-  id: 1, slug: 'never-paid-declined',
-  title: 'C never paid: preview says decline, the live send is declined and the sender pays its own gas',
-  async run(k) {
-    const { app } = k.apps; const c = k.addr('C');
-    const before = await k.readUser(app, c); const poolBefore = await k.readPool(app);
-    const r = await k.spend('C', calls.use(app), { role: 'declined-use', force: true });
-    const { gl, mf } = gasOf(k, r);
-    k.check('1.preview.ok', 'preview declines a payer that never paid', false, r.pv.ok);
-    k.check('1.preview.reason', 'decline reason is NO_CREDIT', 'NO_CREDIT', r.pv.reasonName);
-    k.check('1.preview.reserve', 'reserve = gasLimit x maxFeePerGas', gl * mf, r.pv.reserve);
-    if (r.approved === null && !k.local) return;
-    const after = await k.readUser(app, c);
-    k.check('1.state.credit', 'C credit unchanged', before.credit, after.credit);
-    k.check('1.state.pool', 'first-try pool unchanged', poolBefore, await k.readPool(app));
-    if (k.local) {
-      k.check('1.local.willPay', 'willPay returns false', false, r.approved);
-      k.check('1.local.events', 'no Sponsored event written', 0, r.sponsored.length);
-    } else {
-      k.check('1.live.class', 'receipt class', 'DECLINED_SENDER_PAID', r.insp.classification);
-      k.check('1.live.type', 'tx type is 0x53', '0x53', r.insp.type);
-      k.check('1.live.senderPaid', 'sender delta = -(gasUsed x effectiveGasPrice)', -r.insp.feeWei, r.insp.senderDeltaWei);
-      k.check('1.live.noApproval', 'no Sponsored event from the sponsor', 0, r.insp.events.filter((e) => e.name === 'Sponsored').length);
-    }
-  },
+const use = (k) => calls.use(k.apps.pass, 1n);
+const counted = (k, r) => { if (r?.approved) k.observed.sponsored = (k.observed.sponsored ?? 0) + 1; return r; };
+const spend = async (k, slot, call, o) => counted(k, await k.spend(slot, call, o));
+const declined = (k, id, r, why = 'NOT_ENOUGH_CREDIT') => {
+  k.check(`${id}.reason`, `preview of the exact signed fields declines with ${why}`, why, r.pv.reasonName);
+  if (k.dry) return;
+  k.check(`${id}.not-approved`, 'the call is not approved', false, r.approved);
+  k.liveCheck(`${id}.class`, 'receipt, fee and balance say: declined, sender paid', 'DECLINED_SENDER_PAID', r.insp?.classification);
 };
-
-/* ------------------------------------------------------------------ 2 */
-export const kata2 = {
-  id: 2, slug: 'earn-then-spend',
-  title: 'Earn then spend: C does a self-paid buy(); the sponsored use(1) is approved; credit drops by exactly the reserve; sender delta 0',
-  async run(k) {
-    const { app } = k.apps; const c = k.addr('C');
-    const cfg = await k.readAppCfg(app);
-    const fee = k.fee;
-    const pre = await k.previewCall('C', calls.use(app));
-    k.check('2.pre.beforeBuy', 'before buying, use(1) is declined NO_CREDIT', 'NO_CREDIT', pre.pv.reasonName);
-    const buy = await k.selfPaid('C', calls.buy(app, fee), { role: 'buy-self-paid' });
-    if (!buy) { k.notRun('credit after buy and sponsored use(1)', 'needs a self-paid buy() first'); return; }
-    if (buy.hash) k.check('2.buy.notSponsored', 'buy() is an ordinary tx, not 0x53', true, buy.insp.type !== '0x53');
-    k.check('2.buy.status', 'buy() succeeded', 1, Number(BigInt(buy.receipt?.status ?? 0)));
-    const afterBuy = await k.readUser(app, c);
-    const back = fee / 2n; const expected = back > cfg.perUserCap ? cfg.perUserCap : back;
-    k.check('2.buy.credit', 'credit after buy = fee/2 (capped by perUserCap)', expected, afterBuy.credit);
-
-    const r = await k.spend('C', calls.use(app), { role: 'sponsored-use' });
-    const { gl, mf } = gasOf(k, r); const reserve = gl * mf;
-    k.check('2.preview.ok', 'preview approves use(1) after earning', true, r.pv.ok);
-    k.check('2.preview.source', 'source is credit', 'credit', r.pv.source);
-    k.check('2.preview.reserve', 'reserve = gasLimit x maxFeePerGas', reserve, r.pv.reserve);
-    const after = await k.readUser(app, c);
-    k.check('2.spend.creditDrop', 'credit dropped by exactly the reserve', reserve, afterBuy.credit - after.credit);
-    if (k.local) {
-      k.check('2.local.willPay', 'willPay returns true', true, r.approved);
-      k.check('2.local.event', 'Sponsored event reserve equals the reserve', reserve, r.sponsored[0]?.reserve);
-      await k.execTargetLocal('C', calls.use(app));
-      const raw = await k.rpc.send('eth_call', [{ to: app, data: passIface.encodeFunctionData('uses', [c]) }, 'latest']);
-      k.check('2.local.target', 'the target call then ran (uses[C] == 1)', 1n, BigInt(raw));
-    } else if (k.live) {
-      const i = r.insp;
-      k.check('2.live.class', 'receipt class', 'SPONSORED_SUCCESS', i.classification);
-      k.check('2.live.type', 'tx type is 0x53', '0x53', i.type);
-      k.check('2.live.senderDelta', 'sender balance delta is 0', 0n, i.senderDeltaWei);
-      k.check('2.live.creditDelta', 'credit delta at the tx block = -reserve', -reserve, i.creditDeltaWei);
-      k.check('2.live.event', 'Sponsored event reserve = reserve', reserve, i.sponsoredReserveWei);
-      k.check('2.live.payerPaidLess', 'real fee (gasUsed x price) is below the reserve', true, i.feeWei < reserve);
-      k.check('2.live.payer', 'payer is MeritSponsor', k.sponsor, i.payer);
-    }
-  },
+const approvedOk = (k, id, r, { reverted = false } = {}) => {
+  k.check(`${id}.approved`, 'the call is approved', true, r.approved);
+  k.liveCheck(`${id}.class`, reverted ? 'approved, then the app reverted, payer paid' : 'approved, payer paid, sender paid nothing', reverted ? 'SPONSORED_REVERT' : 'SPONSORED_SUCCESS', r.insp?.classification);
+  k.liveCheck(`${id}.sender-delta`, 'sender balance changed by exactly 0', '0', String(r.insp?.senderDeltaWei));
 };
-
-/* ------------------------------------------------------------------ 3 */
-export const kata3 = {
-  id: 3, slug: 'first-try-exactly-k',
-  title: 'First try exactly-K: a pool worth K reservations approves exactly K first tries, then declines POOL_EMPTY; a repeat is FIRST_TRY_USED',
-  async run(k) {
-    const appK = k.apps.appK;
-    if (!appK) return k.block('no tenant app with a K-sized pool configured (set MERIT_APP_K1 to a registered app whose first-try pool equals one reservation)');
-    const R = FIXED_GAS * FIXED_FEE;
-    if (k.local) {
-      const K = 3n; const senders = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
-      k.check('3.pool.start', 'pool is exactly K x reserve', K * R, await k.readPool(appK));
-      let approvedN = 0n; const order = [];
-      for (const s of senders) {
-        const r = await k.spend(s, calls.buy(appK, k.fee), { role: `first-try-${s}` });
-        order.push(r.approved ? 'A' : r.pv.reasonName);
-        if (r.approved) approvedN++;
-      }
-      k.check('3.count', 'exactly K first tries approved', K, approvedN);
-      k.check('3.order', 'first K approved, the rest POOL_EMPTY', ['A', 'A', 'A', 'POOL_EMPTY', 'POOL_EMPTY', 'POOL_EMPTY'], order);
-      k.check('3.pool.end', 'pool drained to exactly 0', 0n, await k.readPool(appK));
-      const s1 = await k.readUser(appK, k.addr('S1'));
-      k.check('3.s1.owed', 'S1 owes exactly the reserve', R, s1.owed);
-      k.check('3.s1.used', 'S1 first try marked used', true, s1.usedFirstTry);
-      const retry = await k.previewCall('S1', calls.buy(appK, k.fee));
-      k.check('3.retry', 'a second first try is FIRST_TRY_USED', 'FIRST_TRY_USED', retry.pv.reasonName);
-      await k.execTargetLocal('S1', calls.buy(appK, k.fee));
-      const back = k.fee / 2n; const s1b = await k.readUser(appK, k.addr('S1'));
-      k.check('3.repay.owed', 'S1 purchase repaid the first try (owed 0)', 0n, s1b.owed);
-      k.check('3.repay.pool', 'repayment refilled the pool by the reserve', R, await k.readPool(appK));
-      k.check('3.repay.credit', 'credit = cashback - repaid first try', back - R, s1b.credit);
-      return;
-    }
-    // live / dry-run: K = 1, racers A then C. Needs a tenant whose pool equals exactly one reservation.
-    const pool = await k.readPool(appK);
-    const A = await k.previewCall('A', calls.buy(appK, k.fee)); const R1 = A.pv.reserve;
-    if (pool !== R1) return k.block(`pool of ${appK} is ${pool} wei, one reservation is ${R1} wei: exactly-K=1 needs pool == reserve; with only wallets A/B/C no larger K is possible`);
-    const r1 = await k.spend('A', calls.buy(appK, k.fee), { role: 'first-try-A' });
-    if (r1.approved === null && !k.live) return;
-    const r2 = await k.spend('C', calls.buy(appK, k.fee), { role: 'first-try-C-declined', force: true });
-    k.check('3.live.A', 'A first try approved', 'SPONSORED_SUCCESS', r1.insp?.classification);
-    k.check('3.live.Apool', 'pool dropped by exactly the reserve', R1, r1.insp ? r1.insp.poolBefore - r1.insp.poolAfter : null);
-    k.check('3.live.Cpreview', 'C preview before send: POOL_EMPTY', 'POOL_EMPTY', r2.pv.reasonName);
-    k.check('3.live.C', 'C declined, sender paid', 'DECLINED_SENDER_PAID', r2.insp?.classification);
-  },
-};
-
-/* ------------------------------------------------------------------ 4 */
-export const kata4 = {
-  id: 4, slug: 'wrong-selector-or-unregistered',
-  title: 'Wrong selector, unregistered target, over-cap gas/fee and value on a spend selector are declined with a reason code',
-  async run(k) {
-    const { app } = k.apps; const slot = k.live ? 'A' : 'C';
-    const unreg = k.apps.unregistered ?? SPONSOR_REGISTRY;
-    const cap = (await k.readAppCfg(app)).perTxGasCap;
-    const cases = [
-      ['4.selector', 'withdraw(address) is not an allowed selector', calls.withdraw(app, k.addr(slot)), 'SELECTOR_NOT_ALLOWED', {}],
-      ['4.empty', 'empty calldata is not an allowed selector', { to: app, data: '0x' }, 'SELECTOR_NOT_ALLOWED', {}],
-      ['4.unregistered', 'a target that is not a registered app', { to: unreg, data: calls.use(app).data }, 'NOT_REGISTERED', {}],
-      ['4.gascap', 'gasLimit above the tenant perTxGasCap', calls.use(app), 'GAS_LIMIT_TOO_HIGH', { gasLimit: cap + 1n }],
-      ['4.feecap', 'maxFeePerGas 10 gwei (the kit sizer default) is above the 2 gwei sponsor cap', calls.use(app), 'FEE_TOO_HIGH', { maxFee: ethers.parseUnits('10', 'gwei') }],
-      ['4.value', 'value on a spend selector', { ...calls.use(app), value: 1n }, 'VALUE_NOT_ZERO', {}],
-    ];
-    for (const [id, desc, call, reason, opts] of cases) {
-      const { pv } = await k.previewCall(slot, call, opts);
-      k.check(`${id}.preview`, `${desc}: preview ok=false`, false, pv.ok);
-      k.check(`${id}.reason`, `${desc}: reason`, reason, pv.reasonName);
-    }
-    // sends: only the two that are well-formed 0x53 txs the registry admits (fee/gas cases would be rejected earlier)
-    const sends = [['wrong-selector', calls.withdraw(app, k.addr(slot))], ['unregistered-target', { to: unreg, data: calls.use(app).data }]];
-    for (const [role, call] of sends) {
-      const before = await k.readUser(app, k.addr(slot));
-      const r = await k.spend(slot, call, { role, force: true });
-      if (r.approved === null && !k.local) continue;
-      k.check(`4.${role}.credit`, 'credit unchanged by a decline', before.credit, (await k.readUser(app, k.addr(slot))).credit);
-      if (k.local) k.check(`4.${role}.willPay`, 'willPay returns false', false, r.approved);
-      else k.check(`4.${role}.class`, 'receipt class', 'DECLINED_SENDER_PAID', r.insp.classification);
-    }
-  },
-};
-
-/* ------------------------------------------------------------------ 5 */
-function rogueArtifact() {
-  const f = path.join(CLIENT_ROOT, '..', 'out', 'Rogue.sol', 'Rogue.json');
-  if (!existsSync(f)) throw new Error('missing merit/out/Rogue.sol/Rogue.json: run forge build');
-  const j = JSON.parse(readFileSync(f, 'utf8'));
-  return { abi: j.abi, bytecode: j.bytecode.object };
+async function buyFor(k, buyer, user, role) {
+  const before = k.dry ? 0n : await k.credit(k.apps.pass, k.addr(user));
+  const r = await k.selfPaid(buyer, calls.buyFor(k.apps.pass, k.addr(user), k.fee), { role });
+  if (!r) return null;
+  const after = await k.credit(k.apps.pass, k.addr(user));
+  k.check(`${role}.credit`, `${user}'s credit rose by exactly half the fee`, k.fee / 2n, after - before);
+  return after;
 }
+const dropOf = async (k, slot, before, r, id) => {
+  const after = await k.credit(k.apps.pass, k.addr(slot));
+  k.check(`${id}.credit-drop`, 'credit fell by exactly the reservation', r.pv.reserve, before - after);
+  return after;
+};
+
+export const kata1 = {
+  id: 1, slug: 'flip-declined-then-sponsored', title: 'Flip: C is declined and pays; once A buys for C, the same call is sponsored and C pays 0',
+  async run(k) {
+    const C = k.addr('C');
+    if (k.local) {
+      const fs = await fundingStatus(k.rpc, k.sponsor);
+      k.observed.baseline = { block: String(BigInt(await k.rpc.send('eth_blockNumber', []))), lockedWei: String(fs.lockedWei), nativeWei: String(fs.nativeBalanceWei) };
+    } else {
+      // The starting collateral is pinned: 45 PROS locked in block 34831542. It is read back at that block, not trusted.
+      const fs = await fundingStatus(k.rpc, k.sponsor, ethers.toQuantity(BASELINE_BLOCK));
+      k.check('1.baseline', `at block ${BASELINE_BLOCK} exactly 45 PROS were locked for MeritSponsor`, BASELINE_LOCKED_WEI, fs.lockedWei);
+      k.observed.baseline = { block: String(BASELINE_BLOCK), lockedWei: String(fs.lockedWei), nativeWei: String(fs.nativeBalanceWei) };
+    }
+    const { pv } = await k.previewCall('C', use(k));
+    k.check('1.preview', 'C has paid nothing: checkPayment declines with NOT_ENOUGH_CREDIT', 'NOT_ENOUGH_CREDIT', pv.reasonName);
+    k.check('1.credit0', 'C starts with 0 credit', 0n, await k.credit(k.apps.pass, C));
+    const d = await spend(k, 'C', use(k), { role: 'c-declined', gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true });
+    if (!k.dry) declined(k, '1.c', d);
+    if (k.dry) { k.notRun('A buyFor(C), then the same call from C', 'dry-run never broadcasts'); return; }
+    const credit = await buyFor(k, 'A', 'C', 'a-buys-for-c');
+    const s = await spend(k, 'C', use(k), { role: 'c-sponsored' });
+    approvedOk(k, '1.c-after', s);
+    await dropOf(k, 'C', credit, s, '1.c-after');
+  },
+};
+
+export const kata2 = {
+  id: 2, slug: 'exact-credit-boundary', title: 'Exact credit boundary: a reservation of credit + 1 unit of gas is declined, the largest reservation that fits is approved',
+  async run(k) {
+    if (k.dry) { k.notRun('credit boundary', 'needs C to hold credit, which only the live run creates'); return; }
+    const credit = await k.credit(k.apps.pass, k.addr('C'));
+    const fits = credit / FIXED_FEE;
+    if (fits < 60_000n) throw new Error(`C holds ${credit} wei of credit, which reserves only ${fits} gas: too little to run use(1)`);
+    const over = await spend(k, 'C', use(k), { role: 'c-credit-plus-one-gas', gasLimit: fits + 1n, maxFee: FIXED_FEE, expectDecline: true });
+    k.check('2.over.reservation', 'the declined reservation exceeds the credit by at most one unit of gas (one gas x maxFee)', true, (fits + 1n) * FIXED_FEE > credit && (fits + 1n) * FIXED_FEE - credit <= FIXED_FEE);
+    declined(k, '2.over', over);
+    const exact = await spend(k, 'C', use(k), { role: 'c-largest-fit', gasLimit: fits, maxFee: FIXED_FEE });
+    approvedOk(k, '2.exact', exact);
+    k.check('2.exact.reserve', 'the approved reservation is the largest that fits', fits * FIXED_FEE, exact.pv.reserve);
+    const after = await dropOf(k, 'C', credit, exact, '2.exact');
+    k.check('2.exact.rest', 'less than one unit of gas is left', true, after < FIXED_FEE);
+  },
+};
+
+export const kata3 = {
+  id: 3, slug: 'approved-then-reverts', title: 'Revert: an approved call that reverts still costs the credit; the payer pays and C pays nothing',
+  async run(k) {
+    if (k.dry) { k.notRun('approved revert', 'needs credit, which only the live run creates'); return; }
+    const credit = await buyFor(k, 'A', 'C', 'a-buys-for-c-again');
+    const call = calls.buyZero(k.apps.pass); // buy() with value 0: WrongFee, reverts after approval
+    const r = await spend(k, 'C', call, { role: 'c-approved-reverts', gasLimit: 100_000n, maxFee: FIXED_FEE });
+    if (k.local) k.check('3.reverts', 'the target call reverts', true, await k.execTargetLocal('C', call));
+    approvedOk(k, '3.revert', r, { reverted: true });
+    k.liveCheck('3.status', 'the transaction status is 0x0', 0, r.insp?.status);
+    await dropOf(k, 'C', credit, r, '3.revert');
+  },
+};
+
+export const kata4 = {
+  id: 4, slug: 'isolation-other-target', title: 'Isolation: credit on MeritPass does not pay for a call to another app',
+  async run(k) {
+    const C = k.addr('C');
+    const credit = await k.credit(k.apps.pass, C);
+    if (k.dry) { const { pv } = await k.previewCall('C', { to: k.apps.other, data: use(k).data }); k.check('4.preview', 'a call to another app is declined', 'NOT_ENOUGH_CREDIT', pv.reasonName); k.notRun('forced send', 'dry-run never broadcasts'); return; }
+    k.check('4.has-credit', 'C holds credit for MeritPass', true, credit > 0n);
+    const r = await spend(k, 'C', { to: k.apps.other, data: use(k).data }, { role: 'c-other-target', gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true, watch: [k.apps.pass] });
+    declined(k, '4.other', r);
+    k.check('4.credit-intact', 'the credit for MeritPass is unchanged', credit, await k.credit(k.apps.pass, C));
+  },
+};
+
 export const kata5 = {
-  id: 5, slug: 'cashback-unregistered-reverts',
-  title: 'cashback() called from an unregistered contract (or an EOA) reverts and mints no credit',
+  id: 5, slug: 'spoof-names-another-owner', title: 'Spoof: A names C as the credit owner in payerData and is still declined',
   async run(k) {
-    const target = k.addr(k.live ? 'A' : 'S1'); const rogueIface = new ethers.Interface(['function attack(address sponsor, address user) payable']);
-    const before = await k.readUser(k.apps.app, target);
-    let rogue = k.apps.rogue;
-    if (k.live && !rogue && k.canMutate) {
-      const art = rogueArtifact();
-      const c = await new ethers.ContractFactory(art.abi, art.bytecode, k.wallets.A).deploy();
-      await c.waitForDeployment(); rogue = await c.getAddress(); k.observed.rogueDeployed = rogue;
-    }
-    if (!rogue) { k.notRun('Rogue.attack through an unregistered contract', 'dry-run does not deploy'); }
-    const attackData = rogue ? rogueIface.encodeFunctionData('attack', [k.sponsor, target]) : null;
-    const probes = [['eoa', { from: target, to: k.sponsor, data: sponsorIface.encodeFunctionData('cashback', [target]) }]];
-    if (rogue) probes.push(['contract', { from: target, to: rogue, data: attackData }]);
-    for (const [who, tx] of probes) {
-      let sel = 'DID_NOT_REVERT';
-      try { await k.rpc.send('eth_call', [{ ...tx, value: '0x1' }, 'latest']); } catch (e) { sel = revertData(e).slice(0, 10); }
-      k.check(`5.${who}.revert`, `cashback via ${who} reverts with NotRegisteredApp`, NOT_REGISTERED_SEL, sel);
-    }
-    if (k.live && rogue) {
-      const r = await k.selfPaid('A', { to: rogue, data: attackData, value: 1n }, { role: 'rogue-cashback-self-paid', gasLimit: 150_000n });
-      k.check('5.live.status', 'the rogue cashback tx is mined with status 0', 0, Number(BigInt(r.receipt?.status ?? 1)));
-      k.check('5.live.type', 'it is an ordinary tx, not 0x53', true, r.insp?.type !== '0x53');
-    } else if (k.local && rogue) {
-      let reverted = false;
-      try { await (await k.wallets.S1.sendTransaction({ to: rogue, data: attackData, value: 1n, gasLimit: 200_000n })).wait(); } catch { reverted = true; }
-      k.check('5.local.status', 'the rogue cashback tx reverts when sent', true, reverted);
-    }
-    k.check('5.credit', 'no credit was minted', before.credit, (await k.readUser(k.apps.app, target)).credit);
+    const C = k.addr('C');
+    const payerData = ethers.AbiCoder.defaultAbiCoder().encode(['address'], [C]);
+    k.check('5.a-credit0', 'A holds no credit', 0n, await k.credit(k.apps.pass, k.addr('A')));
+    const cBefore = await k.credit(k.apps.pass, C);
+    const r = await spend(k, 'A', use(k), { role: 'a-names-c', payerData, gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true });
+    declined(k, '5.spoof', r);
+    k.check('5.victim', "C's credit is untouched", cBefore, await k.credit(k.apps.pass, C));
   },
 };
 
-/* ------------------------------------------------------------------ 6 */
 export const kata6 = {
-  id: 6, slug: 'tenant-isolation',
-  title: 'Tenant isolation: credit and pool of one app never pay for, or change, another app',
+  id: 6, slug: 'parallel-batch', title: 'Parallel: C and A, each with own credit, send sponsored calls in one batched JSON-RPC request',
   async run(k) {
-    const { app, app2 } = k.apps;
-    if (!app2) return k.block('no second tenant configured (set MERIT_APP2 to a registered second app)');
-    const user = k.addr(k.live ? 'C' : 'S1');
-    k.watch = [app2];
-    const pool2 = await k.readPool(app2);
-    const u2 = await k.readUser(app2, user);
-    if (k.local) {
-      await k.selfPaid('S1', calls.buy(app, k.fee), { role: 'buy-app1' });
-      k.check('6.credit.app1', 'user holds credit in app1', true, (await k.readUser(app, user)).credit > 0n);
-    }
-    const p2 = await k.previewCall(k.live ? 'C' : 'S1', calls.use(app2));
-    k.check('6.cross.reason', 'app1 credit cannot pay at app2: NO_CREDIT', 'NO_CREDIT', p2.pv.reasonName);
-    const p1 = await k.previewCall(k.live ? 'C' : 'S1', calls.use(app));
-    if (k.local) {
-      k.check('6.app1.preview', 'the same user is approved at app1', true, p1.pv.ok);
-      const r = await k.spend('S1', calls.use(app), { role: 'spend-app1' });
-      k.check('6.app1.willPay', 'app1 spend approved', true, r.approved);
-      k.check('6.app2.pool', 'app2 first-try pool untouched', pool2, await k.readPool(app2));
-      const u2b = await k.readUser(app2, user);
-      k.check('6.app2.user', 'app2 user state untouched', [u2.credit, u2.owed, u2.usedFirstTry].join(), [u2b.credit, u2b.owed, u2b.usedFirstTry].join());
-      await k.wallets.T2.sendTransaction({ to: k.sponsor, data: new ethers.Interface(['function setAppActive(address,bool)']).encodeFunctionData('setAppActive', [app2, false]) }).then((t) => t.wait());
-      const off = await k.previewCall('S1', calls.use(app2));
-      k.check('6.deactivate.app2', 'tenant 2 switching its app off declines app2', 'APP_INACTIVE', off.pv.reasonName);
-      k.check('6.deactivate.app1', 'and does not affect app1', true, (await k.previewCall('S1', calls.use(app))).pv.ok);
-    } else if (k.live) {
-      const hash = k.apps.kata2Hash;
-      if (!hash) return k.block('live tenant isolation reads the sponsored tx from kata 2: run kata 2 first in the same run');
-      const { inspect } = await import('../src/inspect.mjs');
-      const i = await inspect(hash, { rpc: k.rpc, sponsor: k.sponsor, watchApps: [app2] });
-      const o = i.otherApps[ethers.getAddress(app2)];
-      k.check('6.live.app2pool', 'app2 pool equal at block-1 and block of the kata 2 sponsored tx', o?.poolBefore, o?.poolAfter);
-      k.check('6.live.app2credit', 'app2 credit of C equal at block-1 and block', o?.creditBefore, o?.creditAfter);
-      k.record('isolation-reads', i, { context: false });
-    }
+    if (k.dry) { k.notRun('batched parallel sends', 'needs credit for A and C'); return; }
+    await buyFor(k, 'A', 'A', 'a-buys-for-self');
+    const cBefore = await k.credit(k.apps.pass, k.addr('C')); const aBefore = await k.credit(k.apps.pass, k.addr('A'));
+    const rs = await k.spendBatch([{ slot: 'C', call: use(k), role: 'c-parallel' }, { slot: 'A', call: use(k), role: 'a-parallel', gasLimit: FIXED_GAS, maxFee: FIXED_FEE }]);
+    rs.forEach((r) => counted(k, r));
+    approvedOk(k, '6.c', rs[0]); approvedOk(k, '6.a', rs[1]);
+    await dropOf(k, 'C', cBefore, rs[0], '6.c'); await dropOf(k, 'A', aBefore, rs[1], '6.a');
+    k.observed.blocks = { C: String(rs[0].blockNumber), A: String(rs[1].blockNumber), sameBlock: rs[0].blockNumber === rs[1].blockNumber };
+    k.log(`  blocks: C ${rs[0].blockNumber}, A ${rs[1].blockNumber} (${k.observed.blocks.sameBlock ? 'same block' : 'different blocks'}); reported, not asserted`);
   },
 };
 
-export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6];
+export const kata7 = {
+  id: 7, slug: 'b-control', title: 'Control: B buys for itself once, then sends one clean sponsored call',
+  async run(k) {
+    if (k.dry) { k.notRun('B control', 'B is used only for the live control'); return; }
+    const before = await k.credit(k.apps.pass, k.addr('B'));
+    await k.selfPaid('B', calls.buy(k.apps.pass, k.fee), { role: 'b-buys' });
+    const credit = await k.credit(k.apps.pass, k.addr('B'));
+    k.check('7.b.credit', 'B credit rose by exactly half the fee', k.fee / 2n, credit - before);
+    const r = await spend(k, 'B', use(k), { role: 'b-control' });
+    approvedOk(k, '7.b', r);
+    await dropOf(k, 'B', credit, r, '7.b');
+  },
+};
+
+/** One purchase, spent to the end. Nothing is repeated to raise a count: the last call is the one that must be declined. */
+export const kata8 = {
+  id: 8, slug: 'one-purchase-runs-out', title: 'Running out: the one purchase A made covers exactly six calls at 80,000 gas and 2 gwei; the seventh is declined',
+  async run(k) {
+    if (k.dry) { k.notRun('spend A\'s purchase to the end', 'needs credit'); return; }
+    const each = FIXED_GAS * FIXED_FEE;
+    const covered = (k.fee / 2n) / each; // calls one purchase covers
+    let credit = await k.credit(k.apps.pass, k.addr('A'));
+    k.check('8.start', "A's purchase in kata 6 has paid for one call so far", k.fee / 2n - each, credit);
+    for (let n = 2n; n <= covered; n++) {
+      const r = await spend(k, 'A', use(k), { role: `a-call-${n}`, gasLimit: FIXED_GAS, maxFee: FIXED_FEE });
+      approvedOk(k, `8.call${n}`, r);
+      credit = await dropOf(k, 'A', credit, r, `8.call${n}`);
+    }
+    k.check('8.covered', 'one purchase covered six calls', 6n, covered);
+    const over = await spend(k, 'A', use(k), { role: `a-call-${covered + 1n}`, gasLimit: FIXED_GAS, maxFee: FIXED_FEE, expectDecline: true });
+    declined(k, '8.over', over);
+    k.check('8.rest', 'the decline took no credit', credit, await k.credit(k.apps.pass, k.addr('A')));
+
+    // ---- totals over the whole program, at the stated blocks
+    const docs = [...k.prior, { txs: k.txs, observed: k.observed }];
+    let paidIn = 0n; let approved = 0n;
+    const add = (name, args) => { if (name === 'Cashback') paidIn += BigInt(args.amount); if (name === 'Sponsored') approved += BigInt(args.reserved); };
+    if (k.live) for (const d of docs) for (const t of d.txs ?? []) for (const e of t.claims?.events ?? []) add(e.name, e.args);
+    else {
+      const logs = await k.rpc.send('eth_getLogs', [{ address: k.sponsor, fromBlock: '0x0', toBlock: 'latest' }]);
+      for (const l of logs) { const p = sponsorIface.parseLog(l); if (p) add(p.name, p.args); }
+    }
+    k.check('8.approved-le-paid', 'sum of approved reservations <= sum of cashback paid in', true, approved <= paidIn);
+    const credits = (await Promise.all(['A', 'B', 'C'].map((s) => k.credit(k.apps.pass, k.addr(s))))).reduce((a, b) => a + b, 0n);
+    k.check('8.ledger', 'outstanding credit + approved reservations = cashback paid in, to the wei', paidIn, credits + approved);
+    const base = docs.map((d) => d.observed?.baseline).find(Boolean);
+    const now = await fundingStatus(k.rpc, k.sponsor);
+    k.observed.cumulative = { baselineBlock: base?.block, endBlock: String(BigInt(await k.rpc.send('eth_blockNumber', []))), paidInWei: String(paidIn), approvedWei: String(approved), lockedWei: String(now.lockedWei), nativeWei: String(now.nativeBalanceWei) };
+    if (base) k.check('8.collateral', 'locked + unlocked balance now >= the starting locked collateral', true, now.lockedWei + now.nativeBalanceWei >= BigInt(base.lockedWei));
+  },
+};
+
+export const KATAS = [kata1, kata2, kata3, kata4, kata5, kata6, kata7, kata8];
