@@ -23,7 +23,7 @@ const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlan
   merit try      [--broadcast]                Your own wallet: one declined call, one purchase, then the same call paid by Merit.
                  Needs MERIT_TRY_KEY in the environment and about 0.003 PROS. Dry run unless --broadcast.
   merit preview  --from <0xaddr|A|B|C> --call use[:N]|buy|buyFor:<address> | --to <0x> [--data 0x] [--value wei] [--max-fee-gwei G] [--json]
-  merit send     --as <A|B|C> --call ... | --to <0x> [--data 0x] [--value wei] [--force] [--broadcast]
+  merit send     --as <A|B|C> --call ... | --to <0x> [--data 0x] [--value wei] [--max-fee-gwei G] [--force] [--broadcast]
                  Dry run unless --broadcast. --broadcast takes NO value ("--broadcast false" is a usage error).
                  A preview decline refuses to broadcast unless --force.
   merit inspect  <txHash> [--json]
@@ -59,6 +59,8 @@ async function buildCall(flags, cfg, provider) {
 
 const addrOf = (who) => (slots.has(String(who).toUpperCase()) ? slotAddress(who) : ethers.getAddress(who));
 
+const maxFeeOf = (flags) => (flags['max-fee-gwei'] ? ethers.parseUnits(String(flags['max-fee-gwei']), 'gwei') : undefined);
+
 async function main() {
   const { positional, flags } = parseArgs(process.argv.slice(2));
   const cmd = positional[0];
@@ -73,7 +75,7 @@ async function main() {
       if (!flags.from) throw new UsageError('--from is required');
       const from = addrOf(flags.from);
       const call = await buildCall(flags, cfg, provider);
-      const sz = await size({ from, ...call }, { rpc: provider, sponsor, maxFee: flags['max-fee-gwei'] ? ethers.parseUnits(flags['max-fee-gwei'], 'gwei') : undefined });
+      const sz = await size({ from, ...call }, { rpc: provider, sponsor, maxFee: maxFeeOf(flags) });
       // When sizing is refused (no credit, estimate fails) the decision is still shown, for clearly labelled fixed fields.
       const gasLimit = flags['gas-limit'] ?? (sz.ok ? sz.gasLimit : FIXED_GAS);
       const maxFeePerGas = sz.ok ? sz.maxFeePerGas : FIXED_FEE;
@@ -95,7 +97,7 @@ async function main() {
       if (!flags.as || !slots.has(String(flags.as).toUpperCase())) throw new UsageError('--as A|B|C is required');
       const wallet = loadWallet(flags.as, provider);
       const call = await buildCall(flags, cfg, provider);
-      const r = await guardedSend(wallet, call, { rpc: provider, sponsor, force: flags.force === true, broadcast: flags.broadcast === true });
+      const r = await guardedSend(wallet, call, { rpc: provider, sponsor, maxFee: maxFeeOf(flags), force: flags.force === true, broadcast: flags.broadcast === true });
       console.log(toJson({ ...r, size: undefined, sizeSummary: r.size && { ok: r.size.ok, gasLimit: r.size.gasLimit, maxFeePerGas: r.size.maxFeePerGas, reserveWei: r.size.reserveWei, savedPct: r.size.savedPct, reason: r.size.reason, error: r.size.error } }));
       if (r.decision === 'INCONCLUSIVE_TIMEOUT') { console.log(`INCONCLUSIVE_TIMEOUT: the node did not answer and ${r.predictedHash} is not found. Not evidence. Nothing was resent; check the hash before trying again.`); return 3; }
       if (r.sent) {
