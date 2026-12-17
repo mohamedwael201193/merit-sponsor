@@ -6,3 +6,7 @@ starter kit (https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-
 main at commit 1f17005): the type 0x53 encoder and decoder, copied from lib/sponsored_tx.js
 into client/src/encoder.mjs. That file carries the SPDX identifier Apache-2.0 in the kit and
 here; its original notice is kept at the top of the copy.
+
+docs/art/glyphs.json contains outlines from Schibsted Grotesk and IBM Plex Mono. Both fonts are
+licensed under the SIL Open Font License 1.1; see docs/art/OFL-Schibsted-Grotesk.txt and
+docs/art/OFL-IBM-Plex-Mono.txt.

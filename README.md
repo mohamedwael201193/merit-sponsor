@@ -1,40 +1,98 @@
+<p align="center">
+  <img src="docs/art/banner.svg" width="100%" alt="Merit, a gas sponsor for Pharos. It only sponsors gas that has already been paid for. A receipt shows a real transaction paid by Merit.">
+</p>
+
+<p align="center">
+  <a href="https://merit-sponsor.vercel.app"><b>Live site</b></a> ·
+  <a href="#try-it"><b>Try it</b></a> ·
+  <a href="SUBMISSION_PROOF.md"><b>Submission proof</b></a> ·
+  <a href="https://atlantic.pharosscan.xyz/address/0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0"><b>Contract</b></a>
+</p>
+
 # Merit
 
 **A Pharos gas sponsor that never approves more gas than has been paid in for that user.**
 
-Track 1: Custom willPay Policy Contract. Pharos Atlantic testnet (chain 688689); PROS here is a testnet token. [Live site](https://merit-sponsor.vercel.app) · [Submission proof](SUBMISSION_PROOF.md)
+When a user pays an app, the app forwards part of the payment to Merit. That part becomes the user's gas credit. Their next calls are sponsored until the credit runs out. Someone who never paid is declined before the app runs.
 
-Apps that cover gas usually protect themselves with limits inside the app. That is too late: the sponsor has already approved the transaction, so when the app reverts, [the sponsor still pays](https://atlantic.pharosscan.xyz/tx/0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc). The decision has to happen in `willPay`, before the app runs, and `willPay` has to know who is a real customer.
+Track 1, custom `willPay` policy. Everything here runs on the Pharos Atlantic testnet (chain 688689), and PROS here is a testnet token.
 
-Merit gives it that knowledge without a signing server or an allowlist:
+<a href="https://github.com/mohamedwael201193/merit-sponsor/actions/workflows/live-card.yml"><img src="https://raw.githubusercontent.com/mohamedwael201193/merit-sponsor/status/live.svg" width="100%" alt="Live status card: whether Merit is sponsoring, the locked balance, and how many recorded transactions match the chain. The card shows the block and time it was read."></a>
 
-1. **Pay.** A user pays the app. While handling the payment, the app forwards part of the fee to the sponsor: `sponsor.cashback{value: x}(user)`.
-2. **Use.** That user's next calls to the app are sponsored, as long as their credit covers `gasLimit × maxFeePerGas`.
-3. **Never paid.** `willPay` returns `false`. The app never runs, and the caller pays for the declined transaction.
+<sub>A scheduled job reads the chain about once an hour and redraws this card. The date on it is the time of the last reading.</sub>
 
-Integrating an app takes one line in its payment function. There is nothing to register and nobody to ask.
+## Contents
+
+| Understand it | Check it | Use it |
+|---|---|---|
+| [The problem](#the-problem) | [Try it](#try-it) | [Add it to your app](#add-it-to-your-app) |
+| [How it works](#how-it-works) | [Evidence](#evidence) | [Deployment](#deployment) |
+| [The bound](#the-bound) | [What it refuses](#what-it-refuses) | [Limits you should know](#limits-you-should-know) |
+| [What sets it apart](#what-sets-it-apart) | [The site](#the-site) | [Repository layout](#repository-layout) |
+
+## The problem
+
+Apps that cover gas usually protect themselves with limits inside the app. That is too late. The sponsor has already approved the transaction, so when the app reverts, [the sponsor still pays](https://atlantic.pharosscan.xyz/tx/0x20d429f34a8dc0c962211b43156a1730f1c345de766d734afb1984e82b477bcc).
+
+The decision has to happen in `willPay`, before the app runs. And `willPay` has to know who is a real customer. Merit tells it with the one signal that costs money to fake: a payment.
+
+## How it works
+
+<img src="docs/art/how.svg" width="100%" alt="A user pays an app 0.002 PROS. The app keeps half and half becomes the user's gas credit. On the next call Merit compares the credit with gasLimit times maxFeePerGas. If the credit covers it, the app runs and Merit pays the gas. If not, the app never runs and the caller pays.">
+
+The order of events inside one sponsored transaction:
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant N as Pharos node
+    participant M as MeritSponsor
+    participant A as App
+    U->>N: type 0x53 call, payer = MeritSponsor
+    N->>M: willPay(context)
+    M->>M: credit for this user and app ≥ gasLimit × maxFeePerGas?
+    alt Covered
+        M->>M: subtract the reservation
+        M-->>N: true
+        N->>A: run the call
+        N->>M: charge the gas used
+    else Not covered
+        M-->>N: false
+        N-->>U: declined, the caller pays this attempt
+    end
+```
 
 ## Try it
 
+| You have | Do this | You see |
+|---|---|---|
+| 1 minute | Open the [live site](https://merit-sponsor.vercel.app) | The same evidence, re-checked by your browser |
+| 5 minutes | Run the commands below | 30 contract tests, then 24 transactions compared with the chain |
+| A testnet wallet | `npm run try` | Merit declines you, you pay once, then Merit pays for you |
+
+**1. Run the tests and check the evidence.** No key needed. You need [Foundry](https://getfoundry.sh) and Node.js 22.
+
 ```bash
 git clone https://github.com/mohamedwael201193/merit-sponsor && cd merit-sponsor
-forge test                # policy tests, no external libraries
-npm ci && npm run verify  # re-checks the on-chain evidence from the public RPC, no key needed
+forge test
+npm ci && npm run verify
 ```
 
-`npm run verify` takes about a minute. It ends with `23 PASS, 0 FAIL in 9 file(s)`.
+`npm run verify` takes about a minute and ends with `24 PASS, 0 FAIL in 10 file(s)`.
 
-**With your own wallet.** Any Atlantic testnet wallet with about 0.003 PROS works. Merit does not know it in advance.
+**2. Use your own wallet.** Any Atlantic testnet wallet with about 0.003 PROS works. Merit does not know it in advance.
 
 ```bash
 export MERIT_TRY_KEY=0x...       # testnet key, read from the environment, never printed or stored
 npm run try                      # dry run: shows the plan, sends nothing
-npm run try -- --broadcast       # declined call, purchase, then the same call paid by Merit
+npm run try -- --broadcast       # sends the three calls
 ```
+
+<img src="docs/art/try.svg" width="100%" alt="Saved output of npm run try. Step 1, a call before paying, is declined and the sender pays. Step 2 buys a pass. Step 3, the call after paying, is sponsored and the balance change is zero.">
 
 ## Evidence
 
-**On chain, against Merit** (17 December 2026, three wallets: A, B and C)
+On 17 December 2026 three wallets, A, B and C, ran these checks against Merit: 13 calls were sponsored and 6 were declined.
 
 | Check | Result | Transaction |
 |---|---|---|
@@ -51,14 +109,12 @@ npm run try -- --broadcast       # declined call, purchase, then the same call p
 | A's one purchase covers six calls | Sixth call sponsored, seventh declined | [0x494d…8169](https://atlantic.pharosscan.xyz/tx/0x494d927b387f343abfb325b98c3acd4ac967d648e3d05f8bcdfb52c4d5338169), [0x4249…386c](https://atlantic.pharosscan.xyz/tx/0x4249cf945e9e51aed4ea1739d2ab517c1aa30a8f49e0c9eb687b5f53fde5386c) |
 | C deploys a second app, a guestbook, and calls it before paying there | Declined, although C has credit in MeritPass | [0x7242…a14c](https://atlantic.pharosscan.xyz/tx/0x72422470743f56d47f93e57ad5d6901c048b104e12256c506db3a11e34e3a14c) |
 | C pays to sign the guestbook, then edits its note | The edit is sponsored, C's balance unchanged | [0x9325…ea07](https://atlantic.pharosscan.xyz/tx/0x93251f748916cb3b62f0fae4c57871fe2003e733f00f34443f12a7628d76ea07) |
+| A sends one call with the client's own sizing | Sponsored, reserving 0.0000615021 PROS instead of 0.00016 | [0x158a…95bf](https://atlantic.pharosscan.xyz/tx/0x158a44ceaa2be836efdaa85305b315de4c7ac49256a0a6070f879b9828c595bf) |
 
-Across these runs, 12 calls were sponsored and 6 were declined. Apps forwarded 0.005 PROS of their customers' payments as credit, and approved reservations came to 0.002612878 PROS.
+All three wallets belong to the author. This shows how the policy behaves; it is not user adoption. Every transaction with its blocks and credit is in [`SUBMISSION_PROOF.md`](SUBMISSION_PROOF.md), and the raw records are in [`evidence/merit/`](evidence/merit/).
 
-The organizers locked 45 PROS for Merit ([transaction](https://atlantic.pharosscan.xyz/tx/0x911132b9fdd4188d08f876977fd9f3581734a774bb72dca132db74e36db6b99a)). After the first eleven sponsored calls and one [`lockPending()`](https://atlantic.pharosscan.xyz/tx/0x68b0a1263775cc00b23eb9f605eb81511d874e47609766226d312c934344356f), at block 34833241, the locked balance was 45.003507582 PROS: the calls had cost the organizers nothing.
-
-All three wallets belong to the author. This shows how the policy behaves; it is not user adoption. Every transaction with its blocks and credit: [`SUBMISSION_PROOF.md`](SUBMISSION_PROOF.md). Raw records: [`evidence/merit/`](evidence/merit/).
-
-**On chain, against the challenge's ChallengeSponsor**
+<details>
+<summary><b>The same boundaries against the challenge's own ChallengeSponsor</b> (4 transactions)</summary>
 
 | Check | Result | Transaction |
 |---|---|---|
@@ -69,17 +125,13 @@ All three wallets belong to the author. This shows how the policy behaves; it is
 
 Details and raw files: [`evidence/kit/`](evidence/kit/).
 
-## The bound
+</details>
 
-> The sum of approved reservations never exceeds the sum of `cashback` payments.
+## What it refuses
 
-The registry charges a sponsor at most the reservation, so whoever locks the registry's required minimum balance is providing collateral, not a budget to spend. Three invariants in [`test/Invariant.t.sol`](test/Invariant.t.sol) check this with random users and hostile apps, settling every approval at its worst-case cost:
+<img src="docs/art/declines.svg" width="100%" alt="Six declined calls: never paid; one gas unit more than the credit covers; a different app; naming someone else's credit; credit used up; a new app that was not paid yet. Each shows the credit, the amount needed and the transaction.">
 
-- approved gas ≤ money paid in
-- locked balance + cashback not yet locked ≥ the original collateral
-- outstanding credit + approvals = payments, to the wei
-
-## What it checks
+`checkPayment(ctx)` previews the decision and returns one of these reasons.
 
 `checkPayment(ctx)` previews the decision and returns one of these reasons.
 
@@ -96,6 +148,35 @@ The registry charges a sponsor at most the reservation, so whoever locks the reg
 
 The registry enforces the same 2 gwei cap, so the network refuses a transaction above it before inclusion. Reason 3 is a second guard.
 
+## The bound
+
+> The sum of approved reservations never exceeds the sum of `cashback` payments.
+
+<img src="docs/art/bound.svg" width="100%" alt="Running totals over the 24 recorded transactions. Credit paid in by apps reaches 0.005 PROS and approved gas reaches 0.0026743801 PROS. The approved line never passes the paid line.">
+
+The registry charges a sponsor at most the reservation. So whoever locks the registry's required minimum balance is providing collateral, not a budget to spend.
+
+The organizers locked 45 PROS for Merit ([transaction](https://atlantic.pharosscan.xyz/tx/0x911132b9fdd4188d08f876977fd9f3581734a774bb72dca132db74e36db6b99a)). After the first eleven sponsored calls and one [`lockPending()`](https://atlantic.pharosscan.xyz/tx/0x68b0a1263775cc00b23eb9f605eb81511d874e47609766226d312c934344356f), at block 34833241, the locked balance was 45.003507582 PROS. Those calls had cost the organizers nothing.
+
+Three invariants in [`test/Invariant.t.sol`](test/Invariant.t.sol) check the bound with random users and hostile apps, settling every approval at its worst-case cost:
+
+- approved gas ≤ money paid in
+- locked balance + cashback not yet locked ≥ the original collateral
+- outstanding credit + approvals = payments, to the wei
+
+## What sets it apart
+
+| Merit | Check it here |
+|---|---|
+| **No signing server and no allowlist.** The policy needs only its own storage. | [`willPay` in `MeritSponsor.sol`](src/MeritSponsor.sol) |
+| **No registration.** Any contract that calls `cashback` is an app. A second app, deployed from another wallet, worked at once. | [0x9325…ea07](https://atlantic.pharosscan.xyz/tx/0x93251f748916cb3b62f0fae4c57871fe2003e733f00f34443f12a7628d76ea07) |
+| **Fake accounts gain nothing.** A new address has no credit until someone pays for it. | [0x4379…422e](https://atlantic.pharosscan.xyz/tx/0x4379f6708f4deb13601855dd6b0a97d46d6c91ea55447526923c9ae66f48422e) |
+| **A revert cannot drain the sponsor.** The gas was already paid in for that user. | [0xe5d9…a2c2](https://atlantic.pharosscan.xyz/tx/0xe5d9a1e34bd2f8f07e0b78c5767c46c3281008f32c8761e6fde4baa9505fa2c2) |
+| **The limit is exact.** One unit of gas over is declined, and the largest amount that fits is paid. | [0xb70c…c796](https://atlantic.pharosscan.xyz/tx/0xb70c1b263e0ec01b0225158c20eb3bd31ea9af9acdddadc44528435eaf7ac796), [0x36f0…3821](https://atlantic.pharosscan.xyz/tx/0x36f0891a674dbcac9c8f8ed95e51004ea567d6ee29730bce25570cf4f65c3821) |
+| **Users do not block each other.** Each approval writes one slot of its own, so sponsored calls can share a block. | [0x52cc…a254](https://atlantic.pharosscan.xyz/tx/0x52cc918999d23159c52e73e11cefcd3e1b003b9788b203c11f5a8772c2eba254), [0x175f…e5c6](https://atlantic.pharosscan.xyz/tx/0x175fdc164c40064308bfcc4ea0bf0f1b1a726cadec0297c568b270a2e7bee5c6) |
+
+**Compared with the starter kit:** the kit's sponsors hold a budget that an operator grants to each wallet. Merit has no grants. Credit is created only by a payment, inside the app's own transaction.
+
 ## Add it to your app
 
 ```solidity
@@ -108,6 +189,27 @@ function buy() external payable {
 
 There is no registration: the calling contract is the app. The user then sends a type `0x53` transaction to the app with `payer` set to the sponsor and `maxFeePerGas` at or below 2 gwei. [`Guestbook`](src/examples/Guestbook.sol) is a complete example. An app can also credit someone other than the payer, as `buyFor(user)` does in [`MeritPass`](src/MeritPass.sol).
 
+### Make the credit last
+
+Credit is spent by reservation, so a tight `gasLimit` and `maxFeePerGas` matter. The command-line client sizes both for you.
+
+<img src="docs/art/sizing.svg" width="100%" alt="The same 0.001 PROS of credit covers 6 calls at a fixed 80,000 gas and 2 gwei, and 16 calls at the 55,911 gas and 1.1 gwei that Merit's client picks. A new user should expect about 15.">
+
+The trade-off: if the base fee rises above `maxFeePerGas`, the transaction waits. On Atlantic the base fee was 1 gwei in every block we sampled over the last month. `merit send --max-fee-gwei` sets your own limit, up to 2.
+
+## The site
+
+[merit-sponsor.vercel.app](https://merit-sponsor.vercel.app) reads the public RPC from your browser. No server of ours is involved.
+
+| | |
+|---|---|
+| <img src="docs/screens/site-home.png" alt="Home page with a receipt printed from the RPC"> | <img src="docs/screens/site-live.png" alt="Live state: locked balance, fee cap and cashback waiting to be locked"> |
+| A receipt read from the chain | The sponsor's live state |
+| <img src="docs/screens/site-check.png" alt="Address checker showing credit, calls covered and the decision"> | <img src="docs/screens/site-evidence.png" alt="Evidence receipts, 24 of 24 pass"> |
+| Check any address | Every recorded transaction, re-checked |
+
+<sub>Captured from the live site on 17 December 2026.</sub>
+
 ## Deployment
 
 | Contract | Address | Source |
@@ -116,7 +218,7 @@ There is no registration: the calling contract is the app. The user then sends a
 | `MeritPass` (demo app) | [`0x8f08264BdF9A999fC60424A2560D4d7192d64B55`](https://atlantic.pharosscan.xyz/address/0x8f08264BdF9A999fC60424A2560D4d7192d64B55) | [exact match](https://repo.sourcify.dev/688689/0x8f08264BdF9A999fC60424A2560D4d7192d64B55) |
 | `Guestbook` (second app, deployed by wallet C) | [`0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b`](https://atlantic.pharosscan.xyz/address/0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b) | [exact match](https://repo.sourcify.dev/688689/0x61b5024F43Cb66f0e20b462419F2593cdDDacF0b) |
 
-In the demo app a pass costs 0.002 PROS and half becomes gas credit, which covers six calls at an 80,000 gas limit and 2 gwei.
+In the demo app a pass costs 0.002 PROS and half of it becomes gas credit.
 
 An earlier version is kept in [`deployments/v1-retired/`](deployments/v1-retired/). It gave each new address one sponsored first call. Review showed that a caller who never paid could use that call, make it revert, and leave the sponsor with the bill, so the feature was removed.
 
@@ -132,12 +234,18 @@ An earlier version is kept in [`deployments/v1-retired/`](deployments/v1-retired
 - **The exit has been tested only locally,** not on chain.
 - **Not audited.** Testnet only.
 
-## Compared with the starter kit
+## Repository layout
 
-The kit's sponsors hold a budget that an operator grants to each wallet. Merit has no grants: credit is created only by a payment, inside the app's own transaction. The `ISponsor` interface and the `0x53` encoder in `client/` come from the [starter kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit) (`main` at `1f17005`); see [NOTICE](NOTICE).
+| Path | What is there |
+|---|---|
+| [`src/`](src/) | `MeritSponsor`, the demo app `MeritPass`, and the example app `Guestbook` |
+| [`test/`](test/) | 30 Foundry tests, including the invariants |
+| [`client/`](client/) | Command-line client and the ten live checks, with 68 tests |
+| [`web/`](web/) | The live site |
+| [`evidence/`](evidence/) | Transaction records |
+| [`scripts/`](scripts/) | Deployment (dry run by default), submission proof, live card |
+| [`docs/art/`](docs/art/) | The pictures above. `npm run art` redraws them from the evidence files |
 
-## Layout
-
-`src/` contracts · `test/` tests · `scripts/deploy.mjs` deployment (dry run by default) · `client/` command-line client · `web/` proof page · `evidence/` transaction records
+The `ISponsor` interface and the `0x53` encoder in `client/` come from the [starter kit](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit) (`main` at `1f17005`); see [NOTICE](NOTICE).
 
 Licensed under Apache-2.0. Pharos may merge this code into its examples with credit.
