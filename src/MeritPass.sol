@@ -7,27 +7,24 @@ interface IMeritSponsor {
 
 /**
  * @title MeritPass
- * @notice A small real app for MeritSponsor. `buy` costs `fee`; half of it goes back to the buyer as
- *         sponsor credit through `cashback`. `use` is an ordinary action that credit can pay for.
- *
- * `msg.sender` is always the user: there is no router. The app owner can only withdraw the treasury
- * (the other half of each fee).
+ * @notice A minimal paid app that uses MeritSponsor. Buying a pass costs `fee`, and half of the fee
+ *         becomes gas credit for the pass holder. Using the app is an ordinary call from the user.
  */
 contract MeritPass {
     error NotOwner();
     error WrongFee();
-    error ZeroInput();
+    error NoPass();
     error TransferFailed();
 
     IMeritSponsor public immutable sponsor;
     uint256 public immutable fee;
-    address public owner;
+    address public immutable owner;
 
     mapping(address => uint256) public passes;
     mapping(address => uint256) public uses;
 
-    event Bought(address indexed user, uint256 fee, uint256 cashback);
-    event Used(address indexed user, uint256 n);
+    event Bought(address indexed payer, address indexed user, uint256 fee, uint256 cashback);
+    event Used(address indexed user, uint256 n, uint256 total);
     event Withdrawn(address indexed to, uint256 amount);
 
     constructor(address sponsor_, uint256 fee_) {
@@ -37,36 +34,37 @@ contract MeritPass {
         owner = msg.sender;
     }
 
-    /// @notice Pays `fee`. Half is credited back to the caller as sponsor credit.
+    /// @notice Buys a pass for the caller.
     function buy() external payable {
+        _buy(msg.sender);
+    }
+
+    /// @notice Buys a pass for someone else, who then also gets the gas credit.
+    function buyFor(address user) external payable {
+        _buy(user);
+    }
+
+    function _buy(address user) internal {
         if (msg.value != fee) revert WrongFee();
-        passes[msg.sender] += 1;
+        passes[user] += 1;
         uint256 back = msg.value / 2;
-        sponsor.cashback{value: back}(msg.sender);
-        emit Bought(msg.sender, msg.value, back);
+        sponsor.cashback{value: back}(user);
+        emit Bought(msg.sender, user, msg.value, back);
     }
 
-    /// @notice A small action: one state write and an event. Reverts for `n == 0`.
-    function use(uint256 n) external returns (uint256) {
-        if (n == 0) revert ZeroInput();
-        uint256 total = uses[msg.sender] + n;
+    /// @notice The app's everyday action. Only pass holders can use it.
+    function use(uint256 n) external returns (uint256 total) {
+        if (passes[msg.sender] == 0) revert NoPass();
+        total = uses[msg.sender] + n;
         uses[msg.sender] = total;
-        emit Used(msg.sender, n);
-        return total;
+        emit Used(msg.sender, n, total);
     }
 
-    /// @notice The app owner withdraws the treasury. Cashback has already left this contract.
     function withdraw(address payable to) external {
         if (msg.sender != owner) revert NotOwner();
         uint256 amount = address(this).balance;
         (bool ok,) = to.call{value: amount}("");
         if (!ok) revert TransferFailed();
         emit Withdrawn(to, amount);
-    }
-
-    function transferOwnership(address newOwner) external {
-        if (msg.sender != owner) revert NotOwner();
-        require(newOwner != address(0), "zero");
-        owner = newOwner;
     }
 }

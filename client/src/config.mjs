@@ -18,18 +18,38 @@ function parseEnvFile(file) {
   return out;
 }
 
-/** Sponsor/app/RPC from env, else merit/deployments/atlantic-688689.json (written by scripts/deploy.mjs). */
+export const DEFAULT_DEPLOYMENTS = path.join(MERIT_ROOT, 'deployments', 'atlantic.json');
+
+/** Reads the committed deployments/atlantic.json shape: contracts.MeritSponsor.address, contracts.MeritPass.address, registry, params. */
+export function readDeployments(file = DEFAULT_DEPLOYMENTS) {
+  if (!existsSync(file)) return null;
+  const d = JSON.parse(readFileSync(file, 'utf8'));
+  return {
+    file,
+    chainId: d.chainId ?? null,
+    registry: d.registry ?? null,
+    sponsor: d.contracts?.MeritSponsor?.address ?? null,
+    pass: d.contracts?.MeritPass?.address ?? null,
+    params: d.params ?? null,
+  };
+}
+
+/** Sponsor/app/RPC from env overrides, else the committed deployments/atlantic.json. No keys, no env vars required. */
 export function loadConfig(env = process.env) {
-  let dep = {};
-  const depFile = env.MERIT_DEPLOYMENTS || path.join(MERIT_ROOT, 'deployments', 'atlantic-688689.json');
-  if (existsSync(depFile)) dep = JSON.parse(readFileSync(depFile, 'utf8'));
+  const depFile = env.MERIT_DEPLOYMENTS || DEFAULT_DEPLOYMENTS;
+  const dep = readDeployments(depFile) ?? {};
   const pick = (a) => (a ? ethers.getAddress(a) : null);
   return {
     rpcUrl: env.MERIT_RPC_URL || DEFAULT_RPC,
     sponsor: pick(env.MERIT_SPONSOR || dep.sponsor),
     app: pick(env.MERIT_APP || dep.pass),
+    registry: dep.registry ?? null,
+    params: dep.params ?? null,
+    deploymentsFile: dep.file ?? null,
     tenantApp2: pick(env.MERIT_APP2),
     evidenceDir: env.MERIT_EVIDENCE_DIR || path.join(CLIENT_ROOT, 'evidence'),
+    kitEvidenceDir: env.MERIT_KIT_EVIDENCE_DIR || path.join(MERIT_ROOT, 'evidence', 'kit'),
+    localOutDir: env.MERIT_LOCAL_OUT_DIR || path.join(CLIENT_ROOT, 'evidence-local'),
   };
 }
 
@@ -50,4 +70,24 @@ export function knownSecrets(env = process.env) {
   const file = env.MERIT_ENV_FILE || path.join(MERIT_ROOT, '..', 'cohort_102.env');
   const f = parseEnvFile(file);
   return ['A', 'B', 'C'].map((s) => env[`PRIVATE_KEY_${s}`] || f[`PRIVATE_KEY_${s}`]).filter(Boolean);
+}
+
+/**
+ * Public addresses of the three kit wallets A/B/C, read from the committed evidence (addresses only, no keys).
+ * Lets read-only commands (preview, balances, dry-run katas) work from a fresh clone.
+ */
+export function publicAccounts(cfg = loadConfig()) {
+  try {
+    const d = JSON.parse(readFileSync(path.join(cfg.kitEvidenceDir, 'challenge-01-isolation.json'), 'utf8'));
+    return Object.fromEntries(['A', 'B', 'C'].filter((k) => d.accounts?.[k]).map((k) => [k, ethers.getAddress(d.accounts[k])]));
+  } catch { return {}; }
+}
+
+/** Address for slot A/B/C: the key's address if a key is available, else the public address from the evidence. */
+export function slotAddress(slot, env = process.env) {
+  const s = String(slot).toUpperCase();
+  try { return loadWallet(s, null, env).address; } catch { /* keyless */ }
+  const a = publicAccounts(loadConfig(env))[s];
+  if (!a) throw new Error(`no address known for ${s}: pass a 0x address or set PRIVATE_KEY_${s}`);
+  return a;
 }

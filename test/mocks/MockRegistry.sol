@@ -18,6 +18,11 @@ contract MockRegistry {
         lockedBalanceOf[sponsor] += msg.value;
     }
 
+    /// @dev Stands in for the node charging the vault at block settlement.
+    function charge(address sponsor, uint256 amount) external {
+        lockedBalanceOf[sponsor] -= amount;
+    }
+
     function setMaxGasPrice(uint256 price) external {
         maxGasPriceOf[msg.sender] = price;
     }

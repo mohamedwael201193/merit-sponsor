@@ -4,6 +4,8 @@ import { ethers } from 'ethers';
 export const CHAIN_ID = 688689n;
 export const DEFAULT_RPC = 'https://atlantic.dplabs-internal.com';
 export const SPONSOR_REGISTRY = '0x6971878d08a820dcd2ac83a879752788ade4f6c5';
+/** The starter kit's ChallengeSponsor on Atlantic (payer of the five transactions in evidence/kit). Not Merit. */
+export const CHALLENGE_SPONSOR = '0xfa219F1493D5ee63cEbC266327E40F0A299D431B';
 export const EXPLORER = 'https://atlantic.pharosscan.xyz';
 
 /** MeritSponsor immutable fee cap used by the demo deployment. Clients must sign maxFeePerGas <= cap. */

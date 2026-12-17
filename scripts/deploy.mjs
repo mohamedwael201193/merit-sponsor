@@ -1,27 +1,25 @@
 // Deploys MeritSponsor and the MeritPass demo app to Pharos Atlantic (chain 688689).
 //
-//   forge build && npm install && node scripts/deploy.mjs          # dry run: prints the plan only
-//   node scripts/deploy.mjs --send                                  # broadcasts
+//   forge build && npm ci && node scripts/deploy.mjs     # dry run, no key needed
+//   node scripts/deploy.mjs --send                        # broadcasts two transactions
 //
-// Reads PRIVATE_KEY_DEPLOYER from .env (or the environment). The key is never printed.
-// Steps: deploy sponsor (paused) -> set registry gas cap -> deploy app -> registerApp (prepaid)
-//        -> lockPending. It does NOT unpause: unpause after the registry balance is above the water
-//        level (see README), with `setPaused(false)`.
+// --send reads PRIVATE_KEY_DEPLOYER from .env or the environment. The key is never printed.
+// After deployment, someone must lock a balance for the sponsor in SponsorRegistry before it can
+// sponsor anything (see README, "Funding").
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ethers } from 'ethers';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-function loadEnv() {
-  const file = path.join(root, '.env');
-  if (!existsSync(file)) return;
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+const envFile = path.join(root, '.env');
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
+const env = (name, fallback) => process.env[name] || fallback;
 
 function artifact(name) {
   const file = path.join(root, 'out', `${name}.sol`, `${name}.json`);
@@ -30,87 +28,92 @@ function artifact(name) {
   return { abi: j.abi, bytecode: j.bytecode.object };
 }
 
-loadEnv();
+const extra = process.argv.slice(2).filter((a) => a !== '--send');
+if (extra.length) {
+  console.error(`Unknown argument: ${extra.join(' ')}. The only option is --send.`);
+  process.exit(2);
+}
 const send = process.argv.includes('--send');
-const rpc = process.env.PHAROS_RPC_URL || process.env.RPC_URL || 'https://atlantic.dplabs-internal.com';
-const registry = process.env.SPONSOR_REGISTRY || '0x6971878d08a820dcd2ac83a879752788ade4f6c5';
-const maxFeeCap = BigInt(process.env.MAX_FEE_CAP_WEI || '2000000000');
-const minPrepaid = BigInt(process.env.MIN_PREPAID_WEI || '1000000000000000');
-const passFee = BigInt(process.env.PASS_FEE_WEI || '500000000000000');
-const prepaid = BigInt(process.env.APP_PREPAID_WEI || minPrepaid.toString());
-const perTxGasCap = BigInt(process.env.PER_TX_GAS_CAP || '200000');
-const perUserCap = BigInt(process.env.PER_USER_CAP_WEI || '2000000000000000');
+const registry = env('SPONSOR_REGISTRY', '0x6971878d08a820dcd2ac83a879752788ade4f6c5');
+const maxFeeCap = BigInt(env('MAX_FEE_CAP_WEI', '2000000000'));
+// The only address a vault exit can ever pay. Default: the challenge's Event Treasury.
+const exitRecipient = env('EXIT_RECIPIENT', '0xAD03fE9B8b61a5b8a840F092E993370e214cEC6B');
+const passFee = BigInt(env('PASS_FEE_WEI', '2000000000000000'));
+const maxSpend = BigInt(env('MAX_SPEND_WEI', '6000000000000000'));
 
-const feeGwei = process.env.TX_MAX_FEE_WEI ? BigInt(process.env.TX_MAX_FEE_WEI) : 2000000000n;
-const key = process.env.PRIVATE_KEY_DEPLOYER;
-if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) {
-  console.error('PRIVATE_KEY_DEPLOYER is missing or malformed (set it in .env). Not printing it.');
+const provider = new ethers.JsonRpcProvider(env('PHAROS_RPC_URL', 'https://atlantic.dplabs-internal.com'));
+const { chainId } = await provider.getNetwork();
+if (chainId !== 688689n) {
+  console.error(`Refusing: chain ${chainId}, expected 688689 (Pharos Atlantic testnet).`);
   process.exit(1);
 }
 
-const provider = new ethers.JsonRpcProvider(rpc);
-const wallet = new ethers.Wallet(key.startsWith('0x') ? key : `0x${key}`, provider);
-const net = await provider.getNetwork();
-if (net.chainId !== 688689n) {
-  console.error(`Refusing: chainId ${net.chainId}, expected 688689 (Pharos Atlantic).`);
-  process.exit(1);
-}
-
-console.log(`deployer      ${wallet.address}`);
-console.log(`registry      ${registry}`);
-console.log(`maxFeeCap     ${maxFeeCap} wei (clients must sign maxFeePerGas <= this)`);
-console.log(`minPrepaid    ${minPrepaid} wei`);
-console.log(`app prepaid   ${prepaid} wei; perTxGasCap ${perTxGasCap}; perUserCap ${perUserCap} wei; pass fee ${passFee} wei`);
 const S = artifact('MeritSponsor');
 const P = artifact('MeritPass');
-const fee = { maxFeePerGas: feeGwei, maxPriorityFeePerGas: 0n, type: 2 };
-const bal0 = await provider.getBalance(wallet.address);
-const sFactory = new ethers.ContractFactory(S.abi, S.bytecode, wallet);
-const pFactory = new ethers.ContractFactory(P.abi, P.bytecode, wallet);
-const gSponsor = await provider.estimateGas({ from: wallet.address, data: (await sFactory.getDeployTransaction(registry, maxFeeCap, minPrepaid)).data });
-const gPass = await provider.estimateGas({ from: wallet.address, data: (await pFactory.getDeployTransaction(ethers.ZeroAddress.replace(/0$/, '1'), passFee)).data });
-const gasTotal = gSponsor + gPass + 60000n + 220000n; // + setVaultMaxGasPrice + registerApp (rough)
-const worst = gasTotal * feeGwei + prepaid + 0n;
-console.log(`balance       ${ethers.formatEther(bal0)} PROS`);
-console.log(`est gas       sponsor ${gSponsor} pass ${gPass}; total ~${gasTotal}`);
-console.log(`worst spend   ${ethers.formatEther(worst)} PROS at maxFee ${feeGwei} wei (fees ${ethers.formatEther(gasTotal * feeGwei)} + prepaid ${ethers.formatEther(prepaid)})`);
+const sFactory = new ethers.ContractFactory(S.abi, S.bytecode);
+const pFactory = new ethers.ContractFactory(P.abi, P.bytecode);
+const sTx = await sFactory.getDeployTransaction(registry, maxFeeCap, exitRecipient);
+const pTx = await pFactory.getDeployTransaction(registry, passFee); // same cost for any address
+const gas = (await provider.estimateGas({ data: sTx.data })) + (await provider.estimateGas({ data: pTx.data }));
+const fee = { type: 2, maxFeePerGas: 2000000000n, maxPriorityFeePerGas: 0n };
+const worst = (gas * 12n) / 10n * fee.maxFeePerGas;
+
+console.log(`registry        ${registry}`);
+console.log(`gas-price cap   ${ethers.formatUnits(maxFeeCap, 'gwei')} gwei`);
+console.log(`exit recipient  ${exitRecipient}`);
+console.log(`pass fee        ${ethers.formatEther(passFee)} PROS (half becomes gas credit)`);
+console.log(`estimated gas   ${gas}; worst-case cost ${ethers.formatEther(worst)} PROS`);
 if (!send) {
-  console.log('\nDry run. Add --send to broadcast. Nothing was sent.');
+  console.log('\nDry run. Nothing was sent.');
   process.exit(0);
 }
-if (worst > BigInt(process.env.MAX_SPEND_WEI || '8000000000000000')) {
-  console.error('Worst-case spend above MAX_SPEND_WEI; refusing.');
+
+const key = process.env.PRIVATE_KEY_DEPLOYER;
+if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) {
+  console.error('PRIVATE_KEY_DEPLOYER is missing or malformed.');
   process.exit(1);
 }
-
-const txs = {};
-async function rec(name, resp) {
-  const r = await resp.wait();
-  txs[name] = { hash: r.hash, block: r.blockNumber, gasUsed: r.gasUsed.toString(), effectiveGasPrice: r.gasPrice?.toString(), status: r.status };
-  console.log(`${name} tx ${r.hash} block ${r.blockNumber} gasUsed ${r.gasUsed}`);
-  return r;
+if (worst > maxSpend) {
+  console.error('Worst-case cost is above MAX_SPEND_WEI; refusing.');
+  process.exit(1);
 }
-const bal0Block = await provider.getBlockNumber();
-const sponsor = await sFactory.deploy(registry, maxFeeCap, minPrepaid, fee);
-await rec('deploy_MeritSponsor', sponsor.deploymentTransaction());
-const sponsorAddr = await sponsor.getAddress();
-console.log(`MeritSponsor  ${sponsorAddr}`);
+const wallet = new ethers.Wallet(key.startsWith('0x') ? key : `0x${key}`, provider);
+console.log(`deployer        ${wallet.address}`);
 
-await rec('setVaultMaxGasPrice', await sponsor.setVaultMaxGasPrice(fee));
-const pass = await pFactory.deploy(sponsorAddr, passFee, fee);
-await rec('deploy_MeritPass', pass.deploymentTransaction());
-const passAddr = await pass.getAddress();
-console.log(`MeritPass     ${passAddr}`);
+async function deploy(name, factory, args) {
+  const c = await factory.connect(wallet).deploy(...args, fee);
+  const r = await c.deploymentTransaction().wait();
+  const address = await c.getAddress();
+  console.log(`${name} ${address}  tx ${r.hash}  block ${r.blockNumber}  gas ${r.gasUsed}`);
+  return {
+    address,
+    deployTx: r.hash,
+    block: r.blockNumber,
+    gasUsed: r.gasUsed.toString(),
+    effectiveGasPrice: r.gasPrice.toString(),
+    explorer: `https://atlantic.pharosscan.xyz/address/${address}`,
+  };
+}
+const sponsor = await deploy('MeritSponsor', sFactory, [registry, maxFeeCap, exitRecipient]);
+sponsor.constructorArgs = { registry, maxFeeCap: maxFeeCap.toString(), exitRecipient };
+const pass = await deploy('MeritPass', pFactory, [sponsor.address, passFee]);
+pass.constructorArgs = { sponsor: sponsor.address, fee: passFee.toString() };
 
-const buySel = pass.interface.getFunction('buy').selector;
-const useSel = pass.interface.getFunction('use').selector;
-await rec('registerApp', await sponsor.registerApp(passAddr, buySel, [useSel], perTxGasCap, perUserCap, { value: prepaid, ...fee }));
-
-const bal1 = await provider.getBalance(wallet.address);
-const bal1Block = await provider.getBlockNumber();
-const out = { chainId: 688689, registry, sponsor: sponsorAddr, pass: passAddr, maxFeeCap: maxFeeCap.toString(), minPrepaid: minPrepaid.toString(), prepaid: prepaid.toString(), passFee: passFee.toString(), perTxGasCap: perTxGasCap.toString(), perUserCap: perUserCap.toString(), buySel, useSel, deployer: wallet.address, txs, balanceBefore: { block: bal0Block, wei: bal0.toString() }, balanceAfter: { block: bal1Block, wei: bal1.toString() } };
 mkdirSync(path.join(root, 'deployments'), { recursive: true });
-writeFileSync(path.join(root, 'deployments', 'atlantic-run.json'), JSON.stringify(out, null, 2) + '\n');
-console.log(`spent ${ethers.formatEther(bal0 - bal1)} PROS`);
-console.log('wrote deployments/atlantic-run.json');
-console.log('\nSponsor is PAUSED and not locked into the registry. Lock funds with lockPending(), then setPaused(false).');
+writeFileSync(
+  path.join(root, 'deployments', 'atlantic.json'),
+  JSON.stringify(
+    {
+      chainId: 688689,
+      network: 'Pharos Atlantic Testnet',
+      deployer: wallet.address,
+      registry,
+      contracts: { MeritSponsor: sponsor, MeritPass: pass },
+      compiler: { solc: '0.8.24', evmVersion: 'paris', optimizer: { enabled: true, runs: 200 } },
+    },
+    null,
+    2,
+  ) + '\n',
+);
+console.log('wrote deployments/atlantic.json');
+process.exit(0);

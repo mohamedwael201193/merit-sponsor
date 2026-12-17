@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ethers } from 'ethers';
 import { parseArgs, UsageError } from '../src/args.mjs';
-import { loadConfig, loadWallet } from '../src/config.mjs';
+import { loadConfig, loadWallet, slotAddress } from '../src/config.mjs';
+import { verifyKit, formatKitTable } from '../src/kit.mjs';
+import { describePayer } from '../src/explain.mjs';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { makeProvider } from '../src/rpc.mjs';
 import { buildContext, preview } from '../src/preview.mjs';
 import { size, fmtWei } from '../src/size.mjs';
@@ -21,9 +25,11 @@ const USAGE = `merit: client and evidence harness for MeritSponsor (Pharos Atlan
                  Dry run unless --broadcast. --broadcast takes NO value ("--broadcast false" is a usage error).
                  A preview decline refuses to broadcast unless --force.
   merit inspect  <txHash> [--json]
-  merit verify   [evidenceDir] [--strict]     KEYLESS. Re-fetches every hash and re-checks every claimed number.
+  merit verify   [evidenceDir] [--strict]     KEYLESS. Default: re-checks the 5 kit transactions in ../evidence/kit against the public RPC
+                 (type, status, payer, fee, sender delta, QuotaReserved, budget before/after). Exit 1 on any mismatch.
+                 --strict also fails if any field is "not checked" (RPC did not serve that history).
   merit balances [--user <0xaddr|A|B|C>]...   credit, first-try pool, vault status
-  merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]
+  merit katas    [--local | --dry-run | --live --broadcast] [--only 1,2]   (--local/--dry-run write to client/evidence-local, gitignored; --dry-run needs no key)
 Env: MERIT_SPONSOR, MERIT_APP, MERIT_APP2, MERIT_RPC_URL, MERIT_ENV_FILE (wallet keys, never printed)`;
 
 const toJson = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
@@ -32,7 +38,7 @@ const slots = new Set(['A', 'B', 'C']);
 function buildCall(flags, cfg) {
   if (flags.call) {
     const [name, arg] = String(flags.call).split(':');
-    if (!cfg.app) throw new UsageError('--call needs MERIT_APP (or merit/deployments/atlantic-688689.json)');
+    if (!cfg.app) throw new UsageError('--call needs MERIT_APP (or restore deployments/atlantic.json)');
     if (name === 'use') return calls.use(cfg.app, BigInt(arg ?? 1));
     if (name === 'buy') return { to: cfg.app, data: passIface.encodeFunctionData('buy'), value: BigInt(flags.value ?? 0) };
     if (name === 'withdraw') return calls.withdraw(cfg.app, arg);
@@ -42,7 +48,8 @@ function buildCall(flags, cfg) {
   return { to: ethers.getAddress(flags.to), data: flags.data ?? '0x', value: BigInt(flags.value ?? 0) };
 }
 
-const addrOf = (who, provider) => (slots.has(String(who).toUpperCase()) ? loadWallet(who, provider).address : ethers.getAddress(who));
+// Keyless: A/B/C resolve to the public addresses in evidence/kit unless a key is configured. Only `send` needs a key.
+const addrOf = (who) => (slots.has(String(who).toUpperCase()) ? slotAddress(who) : ethers.getAddress(who));
 
 async function main() {
   const { positional, flags } = parseArgs(process.argv.slice(2));
@@ -50,13 +57,13 @@ async function main() {
   if (!cmd || flags.help) { console.log(USAGE); return 0; }
   const cfg = loadConfig();
   const provider = makeProvider(cfg.rpcUrl);
-  const needSponsor = () => { if (!cfg.sponsor) throw new UsageError('no sponsor configured: set MERIT_SPONSOR or write merit/deployments/atlantic-688689.json'); return cfg.sponsor; };
+  const needSponsor = () => { if (!cfg.sponsor) throw new UsageError('no sponsor configured: set MERIT_SPONSOR or restore deployments/atlantic.json'); return cfg.sponsor; };
 
   switch (cmd) {
     case 'preview': {
       const sponsor = needSponsor();
       if (!flags.from) throw new UsageError('--from is required');
-      const from = addrOf(flags.from, provider);
+      const from = addrOf(flags.from);
       const call = buildCall(flags, cfg);
       const sz = await size({ from, ...call }, { rpc: provider, sponsor, maxFee: flags['max-fee-gwei'] ? ethers.parseUnits(flags['max-fee-gwei'], 'gwei') : undefined });
       if (!sz.ok) { console.log(toJson({ outcomeClass: 'PREVIEW_ONLY', size: sz })); return 1; }
@@ -92,7 +99,7 @@ async function main() {
       const hash = positional[1]; if (!hash) throw new UsageError('inspect <txHash>');
       const i = await inspect(hash, { rpc: provider, sponsor: cfg.sponsor });
       console.log(flags.json ? toJson(i) : [
-        `hash ${hash}`, `class ${i.classification}${i.evidence ? ' (evidence)' : ' (NOT evidence)'}`,
+        `hash ${hash}`, `class ${i.classification}${i.evidence ? ' (evidence)' : ' (NOT Merit evidence)'}`, `who paid: ${describePayer(i, cfg.sponsor)}`,
         ...(i.found ? [`type ${i.type}  status ${i.status}  block ${i.blockNumber}`, `sender ${i.sender}  payer ${i.payer}`,
           `fee ${i.feeWei} wei = gasUsed ${i.gasUsed} x ${i.effectiveGasPrice}`,
           `sender balance ${i.senderBalanceBefore} -> ${i.senderBalanceAfter} (delta ${i.senderDeltaWei})`,
@@ -103,7 +110,14 @@ async function main() {
     }
     case 'verify': {
       // Keyless: no wallet is loaded on this path.
-      const dir = positional[1] ?? cfg.evidenceDir;
+      const dir = positional[1] ?? cfg.kitEvidenceDir;
+      if (existsSync(path.join(dir, 'boundary-summary.json'))) {
+        const v = await verifyKit(dir, { rpc: provider });
+        console.log(formatKitTable(v.rows));
+        console.log(`\n${v.pass}/${v.rows.length} transactions match the chain, ${v.fail} FAIL, ${v.notChecked} field(s) not checked (RPC did not serve that history) on chain ${v.chainId}`);
+        console.log('Receipts prove fee attribution for the kit ChallengeSponsor. They are not evidence about MeritSponsor.');
+        return v.ok && !(flags.strict && v.notChecked > 0) ? 0 : 1;
+      }
       const v = await verifyEvidence(dir, { rpc: provider });
       console.log(formatTable(v.rows));
       console.log(`\n${v.pass} PASS, ${v.fail} FAIL, ${v.skip} SKIP (not live) on chain ${v.chainId}`);
@@ -117,7 +131,7 @@ async function main() {
       if (cfg.app) out.pool = BigInt(sponsorIface.decodeFunctionResult('firstTryPool', await provider.send('eth_call', [{ to: sponsor, data: sponsorIface.encodeFunctionData('firstTryPool', [cfg.app]) }, 'latest']))[0]);
       const who = [flags.user, ...(flags.user ? [] : ['A', 'B', 'C'])].filter(Boolean);
       for (const u of who) {
-        let a; try { a = addrOf(u, provider); } catch { continue; }
+        let a; try { a = addrOf(u); } catch { continue; }
         if (!cfg.app) continue;
         const [credit, owed, used] = sponsorIface.decodeFunctionResult('userInfo', await provider.send('eth_call', [{ to: sponsor, data: sponsorIface.encodeFunctionData('userInfo', [cfg.app, a]) }, 'latest']));
         out.users[a] = { slot: slots.has(String(u).toUpperCase()) ? String(u).toUpperCase() : undefined, creditWei: credit, owedWei: owed, usedFirstTry: used, nativeWei: BigInt(await provider.send('eth_getBalance', [a, 'latest'])) };

@@ -6,8 +6,13 @@ import { DEFAULT_RPC, CHAIN_ID } from './constants.mjs';
  * An "rpc" in this package is any object with `send(method, params) -> Promise<result>`.
  * ethers JsonRpcProvider satisfies it; tests inject fakes.
  */
-export function makeProvider(url = DEFAULT_RPC) {
-  return new ethers.JsonRpcProvider(url, Number(CHAIN_ID), {
+export const RPC_TIMEOUT_MS = 20_000;
+
+export function makeProvider(url = DEFAULT_RPC, { timeoutMs = RPC_TIMEOUT_MS } = {}) {
+  // ethers' default request timeout is 5 minutes; a stalled public RPC must fail fast instead of hanging a command or a test run.
+  const req = typeof url === 'string' ? new ethers.FetchRequest(url) : url;
+  req.timeout = timeoutMs;
+  return new ethers.JsonRpcProvider(req, Number(CHAIN_ID), {
     staticNetwork: ethers.Network.from(Number(CHAIN_ID)),
     batchMaxCount: 1,
   });

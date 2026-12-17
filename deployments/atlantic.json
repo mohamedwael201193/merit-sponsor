@@ -5,106 +5,37 @@
   "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
   "contracts": {
     "MeritSponsor": {
-      "address": "0xF7B0E57a2AA071B087F3a16a7D1078F89C7C78d2",
-      "deployTx": "0x7f09694ba47ef0c717c9102b36b63d8c890351bdb7a945ef3720885c6bc45782",
-      "block": 34762972,
+      "address": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+      "deployTx": "0x4d251dd7dd408471a2cd382af68c49987470dc02c959ad6d26f254a14ade9dfd",
+      "block": 34830867,
+      "gasUsed": "1143268",
+      "effectiveGasPrice": "1000000000",
+      "explorer": "https://atlantic.pharosscan.xyz/address/0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
       "constructorArgs": {
         "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5",
         "maxFeeCap": "2000000000",
-        "minPrepaid": "1000000000000000"
-      },
-      "explorer": "https://atlantic.pharosscan.xyz/address/0xF7B0E57a2AA071B087F3a16a7D1078F89C7C78d2",
-      "verification": {
-        "status": "verified",
-        "method": "SocialScan command_api verifysourcecode, solidity-standard-json-input",
-        "guid": "2a1f06e09ec692c68d678c293b89bb50a1d7c798db546bbe90d9bfada68bae62",
-        "checkverifystatus": "Pass - Verified",
-        "profileApi": "https://api.socialscan.io/pharos-atlantic-testnet/v1/explorer/address/0xF7B0E57a2AA071B087F3a16a7D1078F89C7C78d2/profile (is_verified=true)"
+        "exitRecipient": "0xAD03fE9B8b61a5b8a840F092E993370e214cEC6B"
       }
     },
     "MeritPass": {
-      "address": "0x745352e3f5d61F203E0F2d19f914dce670E53097",
-      "deployTx": "0x2e5660415ac15d02c59fad2add5493314ae03ae894c3150d91cb7e9ccfda243c",
-      "block": 34762988,
+      "address": "0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
+      "deployTx": "0x78e885d2aee7548d88688107044ba26f1010ecde56fdfa7d0a3121a7b53a3660",
+      "block": 34830872,
+      "gasUsed": "380249",
+      "effectiveGasPrice": "1000000000",
+      "explorer": "https://atlantic.pharosscan.xyz/address/0x8f08264BdF9A999fC60424A2560D4d7192d64B55",
       "constructorArgs": {
-        "sponsor": "0xF7B0E57a2AA071B087F3a16a7D1078F89C7C78d2",
-        "fee": "500000000000000"
-      },
-      "explorer": "https://atlantic.pharosscan.xyz/address/0x745352e3f5d61F203E0F2d19f914dce670E53097",
-      "verification": {
-        "status": "verified",
-        "method": "SocialScan command_api verifysourcecode, solidity-standard-json-input",
-        "guid": "f0be48577517064c878c64f4cfd683efd8557f0c358689b7578ad8e674cc4696",
-        "checkverifystatus": "Pass - Verified",
-        "profileApi": "https://api.socialscan.io/pharos-atlantic-testnet/v1/explorer/address/0x745352e3f5d61F203E0F2d19f914dce670E53097/profile (is_verified=true)"
+        "sponsor": "0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0",
+        "fee": "2000000000000000"
       }
     }
   },
-  "txs": {
-    "deploy_MeritSponsor": {
-      "hash": "0x7f09694ba47ef0c717c9102b36b63d8c890351bdb7a945ef3720885c6bc45782",
-      "block": 34762972,
-      "gasUsed": "2215470",
-      "effectiveGasPrice": "1000000000",
-      "status": 1
-    },
-    "setVaultMaxGasPrice": {
-      "hash": "0x3db8f3df8f3603e09f572adff301a86047efb4d761ff4ef7376e915ff5e8a234",
-      "block": 34762977,
-      "gasUsed": "63567",
-      "effectiveGasPrice": "1000000000",
-      "status": 1
-    },
-    "deploy_MeritPass": {
-      "hash": "0x2e5660415ac15d02c59fad2add5493314ae03ae894c3150d91cb7e9ccfda243c",
-      "block": 34762988,
-      "gasUsed": "415543",
-      "effectiveGasPrice": "1000000000",
-      "status": 1
-    },
-    "registerApp": {
-      "hash": "0x4bfb1140a1d73cbeb846a180b58914c8241ccb8ee2b12128836ae0fb0b19c02d",
-      "block": 34762997,
-      "gasUsed": "151431",
-      "effectiveGasPrice": "1000000000",
-      "status": 1
-    }
-  },
-  "params": {
-    "maxFeeCapWei": "2000000000",
-    "maxFeeCapGwei": 2,
-    "passFeeWei": "500000000000000",
-    "prepaidWei": "1000000000000000",
-    "perTxGasCap": "200000",
-    "perUserCapWei": "2000000000000000",
-    "paidSelector_buy": "0xa6f2ae3a",
-    "spendSelector_use": "0xab5b4456"
-  },
-  "state": {
-    "sponsorPaused": true,
-    "lockedInRegistry": "0",
-    "registryMaxGasPriceForSponsor": "2000000000",
-    "note": "Prepaid 0.001 PROS sits in the sponsor contract (first-try pool), not locked in the registry. Unfunded until lockPending() then setPaused(false)."
-  },
   "compiler": {
-    "solc": "0.8.24+commit.e11b9ed9",
+    "solc": "0.8.24",
     "evmVersion": "paris",
     "optimizer": {
       "enabled": true,
       "runs": 200
-    },
-    "viaIR": false,
-    "bytecodeHash": "ipfs"
-  },
-  "balanceA": {
-    "before": {
-      "block": 34762971,
-      "wei": "19979000000000000"
-    },
-    "after": {
-      "block": 34763004,
-      "wei": "16132989000000000"
     }
-  },
-  "preview": "deployments/preview-checkPayment.json (PREVIEW_ONLY)"
+  }
 }
