@@ -185,3 +185,16 @@ const save = (name, svg) => { writeFileSync(path.join(HERE, name), svg.toString(
   });
   save('try.svg', s);
 }
+
+// ---------------------------------------------------------------- video cover
+{
+  const d = by['c-declined']; const r = by['c-sponsored'];
+  const s = new Svg(1280, 720, 'Watch the Merit film', 'Cover of the two-minute Merit film: the same function, declined before paying and paid by Merit after one payment.');
+  s.rect(0, 0, 1280, 720, { fill: C.ink }); s.mark(64, 56, 60); s.text(142, 100, 'Merit', { size: 44, font: 'd8', fill: C.onDark });
+  s.text(60, 262, 'Pay the app once.', { size: 84, font: 'd8', fill: C.onDark, ls: -2 }); s.text(60, 356, 'Next calls: no gas.', { size: 84, font: 'd8', fill: C.accent, ls: -2 });
+  s.add(`<circle cx="124" cy="520" r="62" fill="${C.accent}"/>`); s.path('M106 488L152 520L106 552z', { fill: C.ink, stroke: C.ink, sw: 6 });
+  s.text(212, 512, 'Watch the film', { size: 38, font: 'd8', fill: C.onDark }); s.text(212, 552, '2 minutes, Pharos Atlantic testnet', { size: 26, fill: C.onDark2 });
+  const card = (x, y, t, tx, ok) => { s.slip(x, y, 360, 250); s.text(x + 28, y + 54, t, { size: 30, font: 'd8' }); s.path(`M${x + 28} ${y + 78}H${x + 332}`, { stroke: C.line }); s.text(x + 28, y + 116, 'use(1)', { size: 24, font: 'm6' }); s.text(x + 332, y + 116, short(tx.hash), { size: 22, font: 'm4', fill: C.muted, anchor: 'end' }); s.pill(x + 28, y + 148, ok ? 'PAID BY MERIT' : 'DECLINED', { size: 26, fill: ok ? C.okBg : C.badBg, color: ok ? C.ok : C.bad, icon: ok ? 'tick' : 'cross' }); };
+  card(856, 90, 'Before paying', d, false); card(856, 392, 'After paying', r, true);
+  save('film.svg', s);
+}

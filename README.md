@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://merit-sponsor.vercel.app"><b>Live site</b></a> ·
+  <a href="https://youtu.be/hRceLFU5EJY"><b>2-minute film</b></a> ·
   <a href="#try-it"><b>Try it</b></a> ·
   <a href="SUBMISSION_PROOF.md"><b>Submission proof</b></a> ·
   <a href="https://atlantic.pharosscan.xyz/address/0xB7c288651E6B1261D7b9Ec0Ba6f01986fe982Ae0"><b>Contract</b></a>
@@ -25,10 +26,15 @@ Track 1, custom `willPay` policy. Everything here runs on the Pharos Atlantic te
 
 | Understand it | Check it | Use it |
 |---|---|---|
+| [The film](#the-film) | [Live site](https://merit-sponsor.vercel.app) | [Contract source](src/MeritSponsor.sol) |
 | [The problem](#the-problem) | [Try it](#try-it) | [Add it to your app](#add-it-to-your-app) |
 | [How it works](#how-it-works) | [Evidence](#evidence) | [Deployment](#deployment) |
 | [The bound](#the-bound) | [What it refuses](#what-it-refuses) | [Limits you should know](#limits-you-should-know) |
 | [What sets it apart](#what-sets-it-apart) | [The site](#the-site) | [Repository layout](#repository-layout) |
+
+## The film
+
+<a href="https://youtu.be/hRceLFU5EJY"><img src="docs/art/film.svg" width="100%" alt="Watch the two-minute Merit film on YouTube: a wallet is declined before paying, then Merit pays for its call after one payment."></a>
 
 ## The problem
 
